@@ -4,6 +4,28 @@ set -euo pipefail
 workflow="$(dirname "$0")/../../../.github/workflows/release.yml"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+ruby -ryaml - "$workflow" "$(dirname "$workflow")/ci.yml" <<'RUBY'
+jobs = YAML.load_file(ARGV.fetch(0)).fetch("jobs")
+release = jobs.fetch("release")
+abort "release must wait for Qt tests" unless release.fetch("needs").include?("qt-tests")
+abort "release must require successful dependencies" unless release.fetch("if") == "inputs.preview_only != true"
+
+gate = jobs.fetch("qt-tests")
+abort "expected the shared Qt workflow" unless gate.fetch("uses") == "./.github/workflows/ci.yml" && gate.dig("with", "qt_only") == true
+abort "unexpected Qt test trigger" unless gate.fetch("needs") == "version" &&
+  gate.fetch("if") == "needs.version.outputs.build == 'true' && inputs.preview_only != true"
+
+qt = YAML.load_file(ARGV.fetch(1)).fetch("jobs").fetch("qt")
+platforms = qt.fetch("strategy").fetch("matrix").fetch("os")
+%w[windows ubuntu].each do |platform|
+  abort "missing Qt tests on #{platform}" unless platforms.any? { |os| os.start_with?("#{platform}-") }
+end
+abort "missing ctest step" unless qt.fetch("steps").any? { |step| step["run"].to_s.start_with?("ctest ") }
+[qt, jobs.fetch("package")].each do |job|
+  checkout = job.fetch("steps").find { |step| step["uses"].to_s.start_with?("actions/checkout@") }
+  abort "expected checkout of the triggering SHA" unless checkout && [nil, '${{ github.sha }}'].include?(checkout.dig("with", "ref"))
+end
+RUBY
 ruby -ryaml -e '
   steps = YAML.load_file(ARGV.fetch(0)).fetch("jobs").fetch("release").fetch("steps")
   puts steps.find { |step| step["name"] == "Create or update the release" }.fetch("run")

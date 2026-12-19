@@ -220,7 +220,10 @@ enum FileSearchPlanner {
         workspace.sessions.insert(item, at: min(index, workspace.sessions.count))
         workspace.sessions.append(contentsOf: comparisons.filter { session($0.id) == nil })
         let known = Set(workspace.tasks.map(\.id)); workspace.tasks.append(contentsOf: tasks.filter { !known.contains($0.id) })
-        if item.archived != true { workspace.active[item.feature.rawValue] = item.id }
+        if item.archived != true {
+            workspace.active[item.feature.rawValue] = item.id
+            if resetNotice?.feature == item.feature { resetNotice = nil }
+        }
         save()
     }
     public func session(_ id: String) -> Session? { workspace.sessions.first { $0.id == id } }
@@ -663,7 +666,8 @@ enum FileSearchPlanner {
             while !Task.isCancelled {
                 try? await Task.sleep(for: delay); guard !Task.isCancelled, let self else { return }
                 delay = .seconds(86_400)
-                guard self.autoCheckUpdates, !self.updates.busy else { continue }
+                // A package that is ready to install stays ready; a new check would discard it.
+                guard self.autoCheckUpdates, !self.updates.busy, self.updates.downloaded == nil else { continue }
                 self.updates.check()
                 while self.updates.busy { try? await Task.sleep(for: .milliseconds(500)); if Task.isCancelled { return } }
                 self.presentUpdateIfAvailable()

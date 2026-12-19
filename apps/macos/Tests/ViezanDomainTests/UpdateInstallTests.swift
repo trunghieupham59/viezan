@@ -92,3 +92,13 @@ func updateReplacesReleasedMacBundleFromCandidateDMG() throws {
     for _ in 0..<100 where FileManager.default.fileExists(atPath: staging.path) { try await Task.sleep(for: .milliseconds(100)) }
     #expect(!FileManager.default.fileExists(atPath: staging.path))
 }
+
+@Test func earlierUpdatePackagesAreRemoved() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), package = root.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: root) }
+    try Data("dmg".utf8).write(to: package.appendingPathComponent("Viezan.dmg"))
+    NativeUpdates.removeDownloads(in: root)
+    #expect(!FileManager.default.fileExists(atPath: root.path))
+    // Nothing to remove is not an error.
+    NativeUpdates.removeDownloads(in: root)
+}

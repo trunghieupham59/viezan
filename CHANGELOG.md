@@ -12,6 +12,10 @@ Entries describe their version's source and do not certify that an installer has
   when it finds a newer version.
 - On Windows and Linux, exporting a backup is unavailable while interpretation
   history cannot be read, so an existing backup keeps its transcripts.
+- On Windows and Linux, Undo after deleting a session brings back its
+  comparison columns and run history.
+- On Linux, the window stays responsive while Viezan waits for the keyring to
+  unlock.
 - On macOS, opening earlier Translate or Dictionary work from History, Home or
   Activity after a long break shows that work instead of a fresh turn.
 - macOS no longer quits when you reopen previous work that was deleted or
@@ -19,6 +23,14 @@ Entries describe their version's source and do not certify that an installer has
 - macOS shows an error when an update download fails.
 - On macOS, Undo after deleting a session brings back its comparison columns,
   usage details and Retry.
+- macOS Quick Chat opens a new conversation when its previous one was deleted,
+  instead of an empty panel.
+- Closing the macOS Quick Translate card, or starting another translation,
+  stops the request that was still running.
+- macOS removes update packages from earlier checks, and the daily check keeps
+  an update that is ready to install.
+- On macOS, opening History, Activity, the command palette or the model list
+  closes an open language, options or comparison panel.
 
 ## [2.6.2]
 

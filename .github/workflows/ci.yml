@@ -5,13 +5,21 @@ on:
   push:
     branches: [main, develop]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      qt_only:
+        description: Run only the Windows and Linux Qt tests
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
-  group: native-${{ github.ref }}
+  # Keep the release's Qt tests independent of newer CI runs on the same ref.
+  group: native-${{ inputs.qt_only && github.run_id || github.ref }}
   cancel-in-progress: true
 jobs:
   macos:
+    if: inputs.qt_only != true
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
