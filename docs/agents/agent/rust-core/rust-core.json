@@ -1,0 +1,68 @@
+{
+  "name": "rust-core",
+  "version": "1.0.0",
+  "type": "agent",
+  "description": "Viezan shared Rust core: plan, port and verify domain modules story by story",
+  "classification": {
+    "lifecycle": "migration",
+    "domain": [
+      "rust",
+      "native",
+      "data"
+    ],
+    "use_for": "Any story in the Rust core backlog or any change under crates/"
+  },
+  "activation_examples": [
+    "Làm story RC-02 trong backlog Rust core",
+    "Chuyển module ModelCatalog sang viezan-core",
+    "Review story RC-12"
+  ],
+  "primary_workflow": "../../workflow/rust-core-migration/rust-core-migration.json",
+  "capabilities": {
+    "rules": [
+      "../../rule/rust-core/rules.json",
+      "../../rule/viezan-product-engineering/rules.json"
+    ],
+    "skills": [
+      "../../skill/viezan-rust-core/viezan-rust-core.json"
+    ],
+    "workflows": [
+      "../../workflow/rust-core-migration/rust-core-migration.json",
+      "../../workflow/sync-docs/sync-docs.json"
+    ]
+  },
+  "capability_resolution": {
+    "mode": "capability-first",
+    "requirements": [
+      "Resolve primary workflow and referenced instructions before work.",
+      "Read the story in the backlog and the FFI contract before editing."
+    ]
+  },
+  "mandatory_capability_use": {
+    "always": [
+      "workflow: rust-core-migration",
+      "rule: rust-core"
+    ],
+    "conditional": [
+      "workflow: sync-docs when README, CONTRIBUTING or architecture docs are affected"
+    ]
+  },
+  "operating_workflow": [
+    "select story",
+    "inventory",
+    "fixture",
+    "core",
+    "bridge",
+    "remove",
+    "verify",
+    "report"
+  ],
+  "outputs": {
+    "report_path": "docs/migration/rust-core/RC-{NN}.md"
+  },
+  "references": {
+    "readme": "./README.md",
+    "plan": "../../../plans/rust-core.md",
+    "backlog": "../../../plans/rust-core-backlog.md"
+  }
+}

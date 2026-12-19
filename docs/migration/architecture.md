@@ -28,6 +28,13 @@ bằng chứng native. Rust là ứng viên, chưa là quyết định không th
 Nếu FFI quá tốn kém, ghi ADR so sánh thư viện với sidecar có IPC có kiểu trên desktop;
 không mặc định mở HTTP server hoặc mang sidecar sang iOS.
 
+Cập nhật 2026-12-19: hướng lõi Rust được mở lại theo
+[ADR-0001](../adr/0001-rust-shared-core.md) và
+[kế hoạch Rust core](../plans/rust-core.md), có cổng thoát ở cuối Giai đoạn 1.
+Lớp UI trên Windows/Linux được xem lại ở
+[ADR-0002](../adr/0002-windows-linux-ui.md). Cho tới khi các story tương ứng
+hoàn tất, đường chạy native vẫn không có Rust.
+
 ## Hiện trạng đã đối chiếu
 
 Electron + React, IPC và typed preload trong electron/ và shared/; provider trong
