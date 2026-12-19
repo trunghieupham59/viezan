@@ -218,22 +218,22 @@ Before publication, GitHub Actions tests the uploaded DMG on a fresh Mac of each
 architecture. It checks the installed window on first launch and after upgrading
 from 2.4.2, 2.5.2 and 2.6.0. The 2.6.0 test uses the native updater's DMG
 replacement code. The 2.5.2 updater opens the DMG for a manual install.
-If 2.6.0 cannot launch, install the notarized DMG over the existing app in
+If 2.6.0 cannot launch, install the release DMG over the existing app in
 Applications. See [offline transfer](docs/migration/native-implementation/legacy-data-migration.md)
 for history and settings from Electron 2.4.x.
 See the [required GitHub Actions secrets](.github/WORKFLOWS.md#macos-release-credentials).
 
-Internal Previews use one Apple Development certificate. The packager checks
+macOS Previews use one Apple Development certificate. The packager checks
 its pinned fingerprint on the app and each helper inside the mounted DMG.
 Keep this identity and bundle identifier across updates so macOS can recognize
 the app's Accessibility and Screen Recording grants. Users moving from an older
 ad hoc Preview may need to authorize the first development-signed build.
-Public releases require Developer ID and notarization. Choose `preview-arm64.dmg`
-for Apple Silicon or `preview-x64.dmg` for Intel. After dragging Viezan to
-Applications and trying to open it,
-testers who trust the build can use **Open Anyway** if macOS offers it in
-**System Settings → Privacy & Security**. Preview DMGs have no native update
-manifest.
+On macOS, Viezan 2.6.0 and later can use **Check for updates** to install a
+published Preview. Its signed manifest covers the same DMG as the manual
+download. For a manual install, choose `preview-arm64.dmg` for Apple Silicon
+or `preview-x64.dmg` for Intel. Drag Viezan to Applications and open it.
+If macOS blocks the first launch and you trust the build, choose **Open Anyway**
+in **System Settings → Privacy & Security**.
 
 Windows packaging requires `windeployqt` and NSIS. MSVC builds include the Visual
 C++ runtime DLLs from the Visual Studio redistributable directory in both the

@@ -7,11 +7,11 @@
   `develop` changes the version in `package.json`, or on manual dispatch. Runs
   from `develop` publish the GitHub Release and create its `vX.Y.Z` tag; runs
   from any other ref only prepare a draft for a new version. With a Developer
-  ID identity, both macOS packages require Apple notarization. When both
-  distribution certificate secrets are absent, a draft branch can build internal
-  Preview DMGs with the project's pinned Apple Development identity. A public release from `develop` requires notarized
-  macOS update packages. Each Mac runner opens the installed app in an empty
-  profile and after replacing releases 2.4.2, 2.5.2 and 2.6.0.
+  ID identity, both macOS packages require Apple notarization. When both the
+  Developer ID certificate and its password are absent, every ref, including
+  `develop`, uses the project's pinned Apple Development identity for Preview.
+  Each Mac runner opens the installed app in an empty profile and after
+  replacing releases 2.4.2, 2.5.2 and 2.6.0.
   Windows signing remains optional.
 - `codeql.yml`, `dependency-review.yml` and `pr-checks.yml`: source/dependency and PR
   governance. `pages.yml` publishes documentation, not the desktop application.
@@ -33,17 +33,19 @@ Configure these GitHub Actions repository secrets for notarized macOS distributi
 
 Set the manual dispatch input `preview_only` to build both Mac architectures, run the installation tests, and download the DMGs from the workflow artifacts. This mode skips release publication.
 
-The Preview path produces `Viezan-<version>-preview-arm64.dmg` and
-`Viezan-<version>-preview-x64.dmg`. On CI it uses `MACOS_PREVIEW_DEVELOPMENT_P12`
-and `MACOS_PREVIEW_DEVELOPMENT_PASSWORD`. For a local build the signing identity
-must be available to codesign in the macOS keychain. The public leaf fingerprint
-is pinned in `scripts/native/verify_macos_dmg.py`. It verifies the bundled app and its helpers
-and publishes the two images as manual downloads, outside the native updater.
-A partial certificate configuration, invalid certificate or failed notarization
-stops the release.
+Preview requires both `MACOS_PREVIEW_DEVELOPMENT_P12` and
+`MACOS_PREVIEW_DEVELOPMENT_PASSWORD` on CI, or the signing identity in the local
+macOS keychain. The packager verifies the app and its helpers against the leaf
+fingerprint pinned in `scripts/native/verify_macos_dmg.py`. For each architecture
+(`arm64` and `x64`), `Viezan-<version>-preview-<arch>.dmg` and
+`Viezan-<version>-darwin-<arch>.dmg` are hardlinks to the same verified image.
+The release job checks that their contents match and signs the `darwin-<arch>`
+manifest with Ed25519 for in-app updates from Viezan 2.6.0 and later.
 
-For notarized builds the runner derives the team ID from the signing identity and stores the
-notarization profile in its temporary signing keychain. The release job waits
+Unless `preview_only` is set, supplying either Developer ID secret requires all
+four distribution secrets listed above. For notarized builds the runner derives
+the team ID from the signing identity and stores the notarization profile in
+its temporary signing keychain. The release job waits
 for Apple to accept the app and disk image and for both architectures to pass
 the installation check.
 

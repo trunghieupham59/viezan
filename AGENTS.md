@@ -5,6 +5,8 @@
 - Inspect relevant code and nearby tests before editing. Preserve unrelated
   work. Follow the matching purpose under `docs/agents/agent/` according to
   `docs/agents/agent/CAPABILITY_CONTRACT.md`.
+- Multi-agent roles, decision rights and the story handoff flow live in
+  `docs/agents/TEAM.md`. Stay inside your role's file areas and limits.
 - macOS uses SwiftUI/AppKit in `apps/macos/Sources/ViezanNative` and Swift
   services in `ViezanDomain` in the same package. The helper executables and
   authorization boundaries live under `native/`.

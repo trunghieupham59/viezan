@@ -85,13 +85,28 @@ def notarize(upload, staple_target, profile, keychain):
     run('xcrun', 'stapler', 'staple', staple_target)
 
 
+def file_digest(path, algorithm):
+    digest = hashlib.new(algorithm)
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest
+
+
 def legacy_feed(installer, version):
     """electron-updater metadata, so Electron 2.4.x and earlier find this installer."""
-    with installer.open('rb') as stream:
-        digest = base64.b64encode(hashlib.file_digest(stream, 'sha512').digest()).decode()
+    digest = base64.b64encode(file_digest(installer, 'sha512').digest()).decode()
     released = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
     return (f'version: {version}\nfiles:\n  - url: {installer.name}\n    sha512: {digest}\n    size: {installer.stat().st_size}\n'
             f"path: {installer.name}\nsha512: {digest}\nreleaseDate: '{released}'\n")
+
+
+def write_manifest(path, version, platform_name, architecture, artifacts):
+    manifest = {'version': version, 'platform': platform_name, 'architecture': architecture, 'artifacts': []}
+    for artifact in artifacts:
+        digest = file_digest(artifact, 'sha256').hexdigest()
+        manifest['artifacts'].append({'name': artifact.name, 'size': artifact.stat().st_size, 'sha256': digest})
+    path.write_text(json.dumps(manifest, indent=2) + '\n')
 
 
 def main():
@@ -200,12 +215,7 @@ def main():
             env['QMAKE'] = str(args.qt_bin / 'qmake')
         run(args.linuxdeploy.resolve(), '--appdir', appdir, '--executable', source, '--desktop-file', ROOT / 'apps/packaging/viezan.desktop', '--icon-file', icon, '--plugin', 'qt', '--output', 'appimage', env=env)
         artifacts = [output / (name + '.AppImage')]
-    manifest = {'version': version, 'platform': sys.platform, 'architecture': architecture, 'artifacts': []}
-    for artifact in artifacts:
-        with artifact.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        manifest['artifacts'].append({'name': artifact.name, 'size': artifact.stat().st_size, 'sha256': digest})
-    (output / (name + '.json')).write_text(json.dumps(manifest, indent=2) + '\n')
+    write_manifest(output / (name + '.json'), version, sys.platform, architecture, artifacts)
     # The Electron app only shipped these two x64 feeds; on macOS it reads the release assets directly.
     feed = {'win32': 'latest.yml', 'linux': 'latest-linux.yml'}.get(sys.platform)
     if feed and architecture == 'x64':

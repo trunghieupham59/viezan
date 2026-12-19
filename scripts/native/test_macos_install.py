@@ -1,6 +1,5 @@
 """Exercise a clean install and manual DMG upgrades in disposable Mac profiles."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 
+from package import file_digest
 from verify_macos_dmg import mounted_dmg, verify_dmg
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,11 +24,7 @@ LEGACY = {
 
 
 def sha256(path):
-    digest = hashlib.sha256()
-    with path.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return file_digest(path, 'sha256').hexdigest()
 
 
 def install_old(image, target, version, arch):
@@ -98,14 +94,17 @@ def main():
     parser.add_argument('--version', required=True)
     args = parser.parse_args()
     preview = args.mode == 'preview'
-    name = f'Viezan-{args.version}-{"preview" if preview else "darwin"}-{args.arch}'
+    name = f'Viezan-{args.version}-darwin-{args.arch}'
     image = args.packages / f'{name}.dmg'
-    if not preview:
-        manifest = json.loads((args.packages / f'{name}.json').read_bytes())
-        items = [entry for entry in manifest['artifacts'] if entry['name'] == image.name]
-        if (manifest['version'] != args.version or len(items) != 1 or
-                items[0]['size'] != image.stat().st_size or items[0]['sha256'] != sha256(image)):
-            raise ValueError('Mac update manifest does not match the disk image')
+    manifest = json.loads((args.packages / f'{name}.json').read_bytes())
+    items = [entry for entry in manifest['artifacts'] if entry['name'] == image.name]
+    if (manifest['version'] != args.version or len(items) != 1 or
+            items[0]['size'] != image.stat().st_size or items[0]['sha256'] != sha256(image)):
+        raise ValueError('Mac update manifest does not match the disk image')
+    if preview:
+        preview_image = args.packages / f'Viezan-{args.version}-preview-{args.arch}.dmg'
+        if sha256(preview_image) != items[0]['sha256']:
+            raise ValueError('Preview disk image does not match the Mac update disk image')
     with tempfile.TemporaryDirectory(prefix='viezan-install-') as temporary:
         root = Path(temporary).resolve()
         candidate = root / 'candidate.app'

@@ -1,20 +1,24 @@
-"""Create a manually installed Preview DMG from a native macOS release build."""
+"""Package a macOS Preview for manual installation and native updates."""
 import argparse
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
 import tempfile
 
 from build import ROOT, run, sign_mac
-from package import create_dmg
+from package import create_dmg, write_manifest
 from verify_macos_dmg import PREVIEW_CERTIFICATE, verify_dmg
 
 
 def package_preview(source, output, arch, version):
     output.mkdir(parents=True, exist_ok=True)
-    destination = output / f'Viezan-{version}-preview-{arch}.dmg'
-    if destination.exists():
-        raise FileExistsError(destination)
+    preview = output / f'Viezan-{version}-preview-{arch}.dmg'
+    update = output / f'Viezan-{version}-darwin-{arch}.dmg'
+    manifest = update.with_suffix('.json')
+    for destination in (preview, update, manifest):
+        if os.path.lexists(destination):
+            raise FileExistsError(destination)
     with tempfile.TemporaryDirectory(dir=output) as temporary:
         stage = Path(temporary)
         disk = stage / 'disk'
@@ -23,12 +27,18 @@ def package_preview(source, output, arch, version):
         run('ditto', source, app)
         sign_mac(app, PREVIEW_CERTIFICATE)
         (disk / 'Applications').symlink_to('/Applications')
-        image = stage / destination.name
+        image = stage / update.name
         create_dmg(disk, image, f'Viezan {version} Preview')
         verify_dmg(image, preview_arch=arch, version=version)
-        # Make only a verified image visible, including when another build targets the same path.
-        os.link(image, destination)
-    return destination
+        staged_manifest = stage / manifest.name
+        write_manifest(staged_manifest, version, 'darwin', arch, [image])
+        # Publish the manifest last. If a link collides, remove only this build's links.
+        with ExitStack() as rollback:
+            for staged, destination in ((image, preview), (image, update), (staged_manifest, manifest)):
+                os.link(staged, destination)
+                rollback.callback(destination.unlink)
+            rollback.pop_all()
+    return preview
 
 
 if __name__ == '__main__':
