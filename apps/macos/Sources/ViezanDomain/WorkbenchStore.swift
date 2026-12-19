@@ -758,7 +758,9 @@ enum FileSearchPlanner {
         start(task); return task
     }
     public func cancel(_ id: String) {
-        autoTranslationRequest?.cancel(); autoTranslationRequest = nil
+        // A pending auto-translation belongs to the open translation; a task of another session leaves it alone.
+        let owner = workspace.tasks.first { $0.id == id }?.request.sessionID
+        if owner == nil || owner == workspace.active["translate"] { autoTranslationRequest?.cancel(); autoTranslationRequest = nil }
         guard let index = workspace.tasks.firstIndex(where: { $0.id == id && $0.status == .running }) else { return }
         workspace.tasks[index].status = .cancelled; workspace.tasks[index].finished = clock()
         workers.removeValue(forKey: id)?.cancel(); save()

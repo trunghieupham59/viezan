@@ -5004,13 +5004,86 @@ private slots:
         QCOMPARE(reopened.clearableHistoryCount(), 0);
     }
 
+    void clearHistoryOnStartup_data() {
+        QTest::addColumn<QByteArray>("marker");
+        QTest::addColumn<bool>("firstCommitted");
+        QTest::addColumn<bool>("shouldClear");
+        QTest::newRow("after-workspace-commit") << QByteArray("clear-history-v1\n") << true << true;
+        QTest::newRow("before-workspace-commit") << QByteArray("clear-history-v1\n") << false << true;
+        QTest::newRow("empty-marker") << QByteArray{} << false << false;
+        QTest::newRow("damaged-marker") << QByteArray("clear-history-v?\n") << false << false;
+    }
+    void clearHistoryOnStartup() {
+        QFETCH(QByteArray, marker);
+        QFETCH(bool, firstCommitted);
+        QFETCH(bool, shouldClear);
+        TemporaryHistoryProfile profile;
+        QVERIFY(profile.valid());
+        const auto workspace = profile.dir.filePath("workbench.json");
+        const auto transcripts = profile.dir.filePath("interpretation.json");
+        const auto pending = workspace + ".clear-history";
+        auto state = WorkbenchDomain::create("chat", "translation");
+        state = WorkbenchDomain::command(state, "draft", {{"value", "saved chat"}}, "id", "attempt");
+        state["pinnedModels"] = QStringList{"openai:gpt-4.1"};
+        if (firstCommitted) state = WorkbenchDomain::command(state, "clearHistory", {}, "new", "attempt");
+        const QVariantList meetings{meetingFixture("saved meeting")};
+        QVERIFY(writeBytes(workspace, QJsonDocument::fromVariant(state).toJson()));
+        QVERIFY(writeBytes(transcripts, QJsonDocument::fromVariant(meetings).toJson()));
+        QVERIFY(writeBytes(pending, marker));
+        if (firstCommitted) QVERIFY(writeBytes(pending + ".original", "pre-clear workspace"));
+
+        WorkbenchBridge reopened(nullptr, workspace, false);
+        QVERIFY(!reopened.loadBlocked() && !reopened.interpretation()->blocked());
+        QCOMPARE(reopened.state().value("pinnedModels").toStringList(), QStringList{"openai:gpt-4.1"});
+        QCOMPARE(reopened.interpretation()->sessions(), shouldClear ? QVariantList{} : meetings);
+        QCOMPARE(reopened.clearableHistoryCount(), shouldClear ? 0 : 2);
+        if (!shouldClear) QCOMPARE(current(reopened).value("draft").toString(), QString("saved chat"));
+        const auto saved = QJsonDocument::fromJson(fileBytes(workspace)).toVariant().toMap();
+        QVERIFY(WorkbenchDomain::validate(saved));
+        QCOMPARE(WorkbenchDomain::clearableHistory(saved), shouldClear ? 0 : 1);
+        const auto archive = QJsonDocument::fromJson(fileBytes(transcripts));
+        QVERIFY(archive.isArray());
+        QCOMPARE(archive.toVariant().toList(), shouldClear ? QVariantList{} : meetings);
+        if (shouldClear) {
+            QVERIFY(!QFileInfo::exists(pending));
+            QVERIFY(!QFileInfo::exists(pending + ".original"));
+        }
+    }
+
+    void clearHistoryRequiresWritableMarker() {
+        TemporaryHistoryProfile profile;
+        QVERIFY(profile.valid());
+        const auto path = profile.dir.filePath("workbench.json"), marker = path + ".clear-history";
+        WorkbenchBridge bridge(nullptr, path, false);
+        bridge.command("draft", {{"value", "saved chat"}});
+        bridge.save();
+        bridge.interpretation()->restoreSession(meetingFixture("saved meeting"));
+        QCOMPARE(bridge.clearableHistoryCount(), 2);
+        const auto workspace = fileBytes(path), meetings = fileBytes(profile.dir.filePath("interpretation.json"));
+        QVERIFY(QDir().mkdir(marker));
+        bridge.command("clearHistory");
+        QCOMPARE(bridge.storageError(), QString("storageError"));
+        QCOMPARE(bridge.clearableHistoryCount(), 2);
+        QCOMPARE(fileBytes(path), workspace);
+        QCOMPARE(fileBytes(profile.dir.filePath("interpretation.json")), meetings);
+        QVERIFY(QDir().rmdir(marker));
+        bridge.command("clearHistory");
+        QVERIFY(bridge.storageError().isEmpty());
+        QCOMPARE(bridge.clearableHistoryCount(), 0);
+        QVERIFY(!QFileInfo::exists(marker));
+    }
+
     void secondHistoryCommitFailureRestoresOriginalFile_data() {
         QTest::addColumn<bool>("existingWorkspace");
-        QTest::newRow("existing") << true;
-        QTest::newRow("first-save") << false;
+        QTest::addColumn<bool>("clearHistory");
+        QTest::newRow("existing") << true << false;
+        QTest::newRow("first-save") << false << false;
+        QTest::newRow("clear-existing") << true << true;
+        QTest::newRow("clear-first-save") << false << true;
     }
     void secondHistoryCommitFailureRestoresOriginalFile() {
         QFETCH(bool, existingWorkspace);
+        QFETCH(bool, clearHistory);
         QTemporaryDir dir;
         const auto first = dir.filePath("workbench.json"), second = dir.filePath("interpretation.json");
         const QByteArray original = "{\n  \"original\": true\n}\n";
@@ -5021,7 +5094,7 @@ private slots:
         QCOMPARE(workspace.write("new workspace"), 13);
         QCOMPARE(transcripts.write("[]"), 2);
         transcripts.cancelWriting(); // Force commit failure after staging, independently of OS permissions.
-        QCOMPARE(HistoryStorage::commit(workspace, transcripts), QString("interpretStorageError"));
+        QCOMPARE(HistoryStorage::commit(workspace, transcripts, clearHistory), QString("interpretStorageError"));
         QCOMPARE(QFileInfo::exists(first), existingWorkspace);
         if (existingWorkspace) QCOMPARE(fileBytes(first), original);
         QCOMPARE(fileBytes(second), QByteArray("original transcripts"));

@@ -32,7 +32,7 @@ class Interpretation final : public QObject {
     Q_PROPERTY(double level READ level NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 public:
-    explicit Interpretation(QObject *parent = nullptr);
+    explicit Interpretation(QObject *parent = nullptr, const QString &workspaceFile = {});
     ~Interpretation() override;
     static bool validateArchive(const QVariantList &sessions);
     // A joint operation receives the staged transcript and commits it with the workspace.
@@ -56,6 +56,7 @@ public:
     bool summarizing() const { return !m_summaryModel.isEmpty(); }
     QString summaryModel() const { return m_summaryModel; }
     bool blocked() const { return m_blocked; }
+    QString storageFile() const { return m_file; }
     Q_INVOKABLE void reload();
     bool clearAll(const ArchiveCommit &commit = {});
     Q_INVOKABLE void select(const QString &id);
@@ -85,7 +86,7 @@ private:
     QVariantList m_sessions;
     QString m_summaryKind = "summary";
     QString m_summaryModel;
-    QString m_selected, m_file, m_error, m_active, m_attempt, m_summaryID;
+    QString m_selected, m_file, m_workspaceFile, m_error, m_active, m_attempt, m_summaryID;
     bool m_listening = false, m_starting = false, m_blocked = false;
     double m_level = 0;
     quint64 m_generation = 0;

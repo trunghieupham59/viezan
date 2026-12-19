@@ -121,7 +121,9 @@ public enum TextLanguage {
         let board = NSPasteboard.general, saved = snapshot(board), before = board.changeCount
         post(key: 8, to: application)  // C
         for _ in 0..<12 where board.changeCount == before { try? await Task.sleep(for: .milliseconds(50)) }
-        let text = board.changeCount == before ? nil : board.string(forType: .string)
+        // Nothing was copied: the pasteboard is still the person's own and stays untouched.
+        guard board.changeCount != before else { return nil }
+        let text = board.string(forType: .string)
         restore(saved, to: board)
         guard let text, !text.isEmpty, text.utf8.count <= 131072 else { return nil }
         return text
