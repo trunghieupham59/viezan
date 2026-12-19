@@ -6,6 +6,20 @@ Entries describe their version's source and do not certify that an installer has
 
 ## [Unreleased]
 
+- On Windows and Linux, closing the window to the system tray no longer leaves
+  Viezan ignoring edits and messages after you reopen it.
+- On Windows and Linux, the daily background check shows the update prompt
+  when it finds a newer version.
+- On Windows and Linux, exporting a backup is unavailable while interpretation
+  history cannot be read, so an existing backup keeps its transcripts.
+- On macOS, opening earlier Translate or Dictionary work from History, Home or
+  Activity after a long break shows that work instead of a fresh turn.
+- macOS no longer quits when you reopen previous work that was deleted or
+  archived, and archiving your only translation opens a fresh turn.
+- macOS shows an error when an update download fails.
+- On macOS, Undo after deleting a session brings back its comparison columns,
+  usage details and Retry.
+
 ## [2.6.2]
 
 - macOS Preview supports in-app updates again. Once 2.6.2 is published,

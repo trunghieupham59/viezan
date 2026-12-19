@@ -40,12 +40,13 @@ bool NativeUpdates::isSigned(const QByteArray &manifest, const QByteArray &signa
     return crypto_sign_open(reinterpret_cast<unsigned char *>(message.data()), &length, reinterpret_cast<const unsigned char *>(signedMessage.constData()),
                             signedMessage.size(), reinterpret_cast<const unsigned char *>(publicKey.decoded.constData())) == 0;
 }
-void NativeUpdates::cancel() {
+void NativeUpdates::resetTransfer() {
     ++m_generation;
     if (m_reply) { m_reply->disconnect(this); m_reply->abort(); m_reply->deleteLater(); m_reply = nullptr; }
     if (m_file) { m_file->cancelWriting(); m_file.reset(); }
-    m_busy = false; m_received = 0; emit changed();
+    m_busy = false; m_received = 0;
 }
+void NativeUpdates::cancel() { resetTransfer(); emit changed(); }
 void NativeUpdates::fail() { cancel(); m_status = "updateError"; emit changed(); }
 void NativeUpdates::get(const QUrl &url, qsizetype limit, std::function<void(QByteArray)> completion, int redirects) {
     if (!allowed(url) || redirects > 5) { fail(); return; }
@@ -66,7 +67,7 @@ double NativeUpdates::remainingSeconds() const {
     return remaining(QDateTime::currentMSecsSinceEpoch() / 1000.0 - m_downloadStarted, double(m_received) / m_size);
 }
 void NativeUpdates::check() {
-    if (m_busy) return; cancel(); m_downloaded.clear(); m_busy = true; m_packageSize = 0; m_version.clear(); m_notes.clear(); m_package.clear(); m_manifest.clear(); m_signature.clear(); m_status.clear(); emit changed();
+    if (m_busy) return; resetTransfer(); m_downloaded.clear(); m_busy = true; m_packageSize = 0; m_version.clear(); m_notes.clear(); m_package.clear(); m_manifest.clear(); m_signature.clear(); m_status.clear(); emit changed();
     get(QUrl("https://api.github.com/repos/trunghieupham59/viezan/releases/latest"), 2097152, [this](QByteArray bytes) {
         const auto object = QJsonDocument::fromJson(bytes).object(); auto version = object.value("tag_name").toString(); if (version.startsWith('v')) version.remove(0,1);
         if (object.value("draft").toBool(true) || object.value("prerelease").toBool(true) || !QRegularExpression("^[0-9]+\\.[0-9]+\\.[0-9]+$").match(version).hasMatch()) { fail(); return; }

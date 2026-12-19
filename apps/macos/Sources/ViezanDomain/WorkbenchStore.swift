@@ -194,7 +194,7 @@ enum FileSearchPlanner {
         (archived ? session.archivedAt ?? session.updated : session.updated) ?? 0
     }
     /// Delete any session that is not running, keeping it for Undo; comparisons go with their parent.
-    @discardableResult public func removeSession(_ id: String) throws -> (session: Session, index: Int) {
+    @discardableResult public func removeSession(_ id: String) throws -> (session: Session, index: Int, comparisons: [Session], tasks: [WorkTask]) {
         guard !loadBlocked, let index = workspace.sessions.firstIndex(where: { $0.id == id }), running(id) == nil else { throw StorageFailure.invalidData }
         let item = workspace.sessions[index]
         let ids = Set([id] + comparisons(id).map(\.id))
@@ -210,13 +210,16 @@ enum FileSearchPlanner {
                 candidate.active[item.feature.rawValue] = next.id
             }
         }
+        let removed = (comparisons: workspace.sessions.filter { $0.comparisonParent == id }, tasks: workspace.tasks.filter { ids.contains($0.request.sessionID) })
         _ = try candidate.validated(); try persistence.save(candidate); workspace = candidate
-        return (item, index)
+        return (item, index, removed.comparisons, removed.tasks)
     }
-    /// Undo of `removeSession`: the session returns where it was and becomes current again.
-    public func restoreSession(_ item: Session, at index: Int) {
+    /// Undo of `removeSession`: the session returns where it was with its comparisons and tasks, and becomes current again.
+    public func restoreSession(_ item: Session, at index: Int, comparisons: [Session] = [], tasks: [WorkTask] = []) {
         guard !loadBlocked, session(item.id) == nil else { return }
         workspace.sessions.insert(item, at: min(index, workspace.sessions.count))
+        workspace.sessions.append(contentsOf: comparisons.filter { session($0.id) == nil })
+        let known = Set(workspace.tasks.map(\.id)); workspace.tasks.append(contentsOf: tasks.filter { !known.contains($0.id) })
         if item.archived != true { workspace.active[item.feature.rawValue] = item.id }
         save()
     }
@@ -245,6 +248,8 @@ enum FileSearchPlanner {
     public func reopenPrevious() {
         guard let notice = resetNotice else { return }
         resetNotice = nil
+        // A previous turn deleted or archived since the notice appeared cannot come back.
+        guard let previous = session(notice.previousID), previous.archived != true else { return }
         // The empty replacement turn leaves with the notice; the previous work becomes active again.
         if let fresh = workspace.active[notice.feature.rawValue], let item = session(fresh), item.draft.isEmpty, item.output.isEmpty, item.messages.isEmpty {
             workspace.sessions.removeAll { $0.id == fresh }
@@ -267,6 +272,8 @@ enum FileSearchPlanner {
     public func select(_ id: String) {
         guard let session = session(id), moduleEnabled(session.feature.rawValue), session.archived != true else { return }
         if resetNotice?.feature == session.feature { resetNotice = nil }
+        // A session chosen by the user is not a return after a break.
+        workspace.featureLeft?.removeValue(forKey: session.feature.rawValue)
         workspace.feature = session.feature; workspace.active[session.feature.rawValue] = id; save()
     }
     public func importBackup(_ preview: BackupPreview, restorePreferences: Bool = false) throws {
@@ -332,7 +339,7 @@ enum FileSearchPlanner {
         }
         edit(id, persist: false) { $0.archived = archived; $0.archivedAt = archived ? self.clock() : nil }
         if archived && workspace.active[target.feature.rawValue] == id {
-            if let next = workspace.sessions.first(where: { $0.feature == target.feature && $0.archived != true }) {
+            if let next = workspace.sessions.first(where: { $0.feature == target.feature && $0.archived != true && $0.comparisonParent == nil }) {
                 workspace.active[target.feature.rawValue] = next.id
             } else {
                 var next = Session(feature: target.feature)

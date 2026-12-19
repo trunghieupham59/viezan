@@ -63,6 +63,7 @@ private:
     double m_checkedAt = 0, m_downloadStarted = 0;
     bool m_busy = false;
     quint64 m_generation = 0;
+    void resetTransfer();
     void fail();
     bool verifyInstaller(QFile &file);
     void get(const QUrl &url, qsizetype limit, std::function<void(QByteArray)> completion, int redirects = 0);
