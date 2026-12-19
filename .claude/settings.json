@@ -12,6 +12,13 @@
       "Bash(npm install *)",
       "Bash(npm uninstall *)",
       "Bash(npm update *)",
+      "Bash(cargo install *)",
+      "Bash(cargo add *)",
+      "Bash(cargo remove *)",
+      "Bash(cargo update)",
+      "Bash(cargo update *)",
+      "Bash(cargo publish)",
+      "Bash(cargo publish *)",
       "Bash(npm run dist:*)",
       "Bash(npm run release:*)"
     ],

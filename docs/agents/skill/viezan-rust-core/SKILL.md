@@ -5,6 +5,7 @@ description: Move one Viezan domain module into the shared Rust core with fixtur
 
 # viezan-rust-core
 
+Start at `docs/migration/rust-core/README.md` and run `npm run check:rust-env`.
 Read `docs/plans/rust-core.md`, `docs/plans/rust-core-ffi.md` and the story in
 `docs/plans/rust-core-backlog.md` from the repository root. Resolve
 `docs/agents/agent/rust-core/rust-core.json` before work.
@@ -25,7 +26,8 @@ Read `docs/plans/rust-core.md`, `docs/plans/rust-core-ffi.md` and the story in
    its signature so UI code does not change.
 7. Run the story's checks. Then delete the replaced implementation and run them
    again.
-8. Write `docs/migration/rust-core/RC-NN.md` and set the story to "Xong".
+8. Write `docs/migration/rust-core/RC-NN.md` from `TEMPLATE.md` in that folder,
+   add it to the list in the folder's README and set the story to "Xong".
 
 ## Reviewing a story
 

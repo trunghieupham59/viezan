@@ -32,6 +32,7 @@ Khi sửa SwiftUI hoặc Qt, bắt đầu từ [hướng dẫn hiện hành](../
 | [`docs`](./agent/docs/) | `Hay cap nhat docs` | `sync-docs`, `viezan-doc-sync`, code truth extraction |
 | [`audit`](./agent/audit/) | `Hay audit he thong` | local-first security, i18n, extension UX, live-perf workflows |
 | [`release`](./agent/release/) | `Hay kiem tra release` | `release-readiness`, build/test/package, signing/notarization, docs/release notes gates |
+| [`rust-core`](./agent/rust-core/) | `Tiep tuc Rust core` | `rust-core-migration`, rule `rust-core`, skill `viezan-rust-core`, backlog story va bao cao `RC-NN` |
 
 ## Capability Contract
 

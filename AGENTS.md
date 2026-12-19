@@ -17,7 +17,8 @@
 - For migration work resolve `docs/agents/agent/native-migration/native-migration.json`
   and its linked workflow and skills. Record acceptance evidence in `docs/migration/`.
 - The shared Rust core is planned in `docs/plans/rust-core.md`. For that work
-  resolve `docs/agents/agent/rust-core/rust-core.json`, take stories from
+  start at `docs/migration/rust-core/README.md`, resolve
+  `docs/agents/agent/rust-core/rust-core.json`, take stories from
   `docs/plans/rust-core-backlog.md` and follow `docs/plans/rust-core-ffi.md`
   at the core boundary. Architecture decisions are recorded in `docs/adr/`;
   read the relevant ADR before reopening a settled choice.

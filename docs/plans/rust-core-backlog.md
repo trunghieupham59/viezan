@@ -4,6 +4,7 @@ Nguồn việc duy nhất cho [kế hoạch Rust core](rust-core.md). Ngày tạ
 
 Cách dùng:
 
+- Phiên mới bắt đầu từ [điểm vào](../migration/rust-core/README.md).
 - Mỗi lúc một agent nhận một story, theo vai trong [`TEAM.md`](../agents/TEAM.md).
 - Người nhận đổi trạng thái sang "Đang làm" trước khi sửa file, và sang "Xong"
   cùng lúc với báo cáo `docs/migration/rust-core/RC-NN.md`.
@@ -61,21 +62,27 @@ Trạng thái: `Chưa làm`, `Đang làm`, `Chờ PO`, `Xong`, `Huỷ`.
 
 - **Mục tiêu:** repo build được một crate `viezan-core` rỗng.
 - **Vùng file:** `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`,
-  `crates/viezan-core/`, `.gitignore`, `CONTRIBUTING.md`.
+  `.cargo/config.toml`, `crates/viezan-core/`, `CONTRIBUTING.md`,
+  `docs/migration/rust-core/README.md`.
 - **Nghiệm thu:**
   - `viezan-core` có một hàm trả `contract_version` và một test.
-  - `target/` nằm trong `.gitignore`.
+  - Cargo build vào `.native-build/cargo` qua `.cargo/config.toml`. Không có
+    thư mục `target/` ở gốc repo.
+  - `rust-toolchain.toml` ghim một phiên bản cụ thể, kèm `clippy` và `rustfmt`.
+  - Build với `--offline` chạy được trong sandbox của Codex sau khi crate đã
+    được tải trước. Cách làm được ghi vào mục "Ràng buộc môi trường" của điểm vào.
   - Mục Verification của CONTRIBUTING có ba lệnh cargo.
-- **Kiểm tra:** `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
+- **Kiểm tra:** `npm run check:rust-env`, `cargo fmt --check`,
+  `cargo clippy -- -D warnings`, `cargo test`.
 
 ### RC-03: CI cho Rust trên ba hệ điều hành
 
 - **Mục tiêu:** mọi PR chạm `crates/` đều chạy ba lệnh cargo trên macOS,
   Windows và Linux.
 - **Vùng file:** `.github/workflows/`, `.github/WORKFLOWS.md`,
-  `.github/dependabot.yml`.
+  `.github/dependabot.yml`, `.github/labeler.yml`.
 - **Nghiệm thu:** job xanh trên cả ba hệ điều hành, có cache Cargo, Dependabot
-  theo dõi hệ sinh thái cargo.
+  theo dõi hệ sinh thái cargo, labeler gắn nhãn cho `crates/**`.
 - **Kiểm tra:** lần chạy CI của chính PR này.
 
 ## Giai đoạn 1: spike FFI
@@ -89,9 +96,12 @@ rõ ràng.
 - **Mục tiêu:** fixture đủ làm chuẩn cho ba bản hiện thực.
 - **Vùng file:** `contracts/native-workbench/update-signature-fixture.json`,
   test cập nhật phía Swift và C++.
-- **Nghiệm thu:** fixture có trường hợp hợp lệ, chữ ký sai, nội dung bị sửa,
-  khoá sai, dữ liệu cắt cụt và đầu vào rỗng. Bản Swift và bản C++ hiện tại đều
-  qua. Chỗ lệch nhau được ghi lại và hỏi PO.
+- **Hiện trạng:** fixture chỉ có một manifest hợp lệ với hai chữ ký. Bản Swift
+  xác minh bằng CryptoKit (`UpdateSignatureTests.swift`), bản Qt bằng TweetNaCl
+  trong `apps/desktop-qt/third_party/tweetnacl/`. Cả hai đã đọc fixture này.
+- **Nghiệm thu:** fixture có thêm chữ ký sai, nội dung bị sửa, khoá sai, dữ
+  liệu cắt cụt, base64 hỏng, đầu vào rỗng và chữ ký có khoảng trắng ở cuối. Bản
+  Swift và bản C++ hiện tại đều qua. Chỗ lệch nhau được ghi lại và hỏi PO.
 - **Kiểm tra:** `swift test --package-path apps/macos --filter Update`, shard
   cập nhật của `ctest`, `npm run check:resources`.
 
@@ -99,7 +109,8 @@ rõ ràng.
 
 - **Mục tiêu:** bản Rust qua toàn bộ fixture của RC-10.
 - **Vùng file:** `crates/viezan-core/`.
-- **Nghiệm thu:** test đọc thẳng file fixture. Crate mật mã được chọn có lý do,
+- **Nghiệm thu:** test đọc thẳng file fixture. Bản Rust không chấp nhận chữ ký
+  nào mà bản Swift hoặc bản C++ từ chối. Crate mật mã được chọn có lý do,
   giấy phép và tình trạng bảo trì ghi trong báo cáo, và PO đã đồng ý thêm.
 - **Kiểm tra:** ba lệnh cargo.
 
@@ -120,9 +131,10 @@ rõ ràng.
 
 - **Mục tiêu:** app Qt xác minh chữ ký bằng core.
 - **Vùng file:** `crates/viezan-ffi-qt/`, `apps/desktop-qt/CMakeLists.txt`,
-  `apps/desktop-qt/NativeUpdates.cpp`, `NativeUpdates.h`.
+  `apps/desktop-qt/NativeUpdates.cpp`, `NativeUpdates.h`,
+  `apps/desktop-qt/third_party/tweetnacl/`.
 - **Nghiệm thu:** chữ ký hàm C++ giữ nguyên, CMake tự build core, bản xác minh
-  cũ bằng C++ bị xoá, CI xanh trên Windows và Linux.
+  cũ bằng C++ và thư mục TweetNaCl bị xoá, CI xanh trên Windows và Linux.
 - **Kiểm tra:** `cmake` và `ctest` theo CONTRIBUTING, trên Windows và Linux.
 
 ### RC-14: Spike stream và huỷ qua ranh giới

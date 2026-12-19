@@ -13,6 +13,7 @@ Workflow phai khai bao ro rule/skill lien quan trong JSON. Neu workflow co gate 
 | Docs | `sync-docs` | Duoc goi boi `agent docs` |
 | Audit | `audit-local-first-security`, `audit-i18n-coverage`, `audit-extension-ux`, `audit-live-perf` | Duoc goi boi `agent audit` theo scope |
 | Release | `release-readiness` | Duoc goi boi `agent release` |
+| Rust core | `rust-core-migration` | Duoc goi boi `agent rust-core`, moi lan mot story trong backlog |
 
 ## Internal Capability Workflows
 

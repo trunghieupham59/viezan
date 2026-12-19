@@ -32,6 +32,7 @@ Chi tiet: `docs/agents/agent/CAPABILITY_CONTRACT.md`.
 | Cap nhat/tong hop docs | `Hay dung agent docs de cap nhat docs theo code hien tai` | `agent docs` |
 | Audit rui ro truoc merge/release | `Hay dung agent audit de audit he thong hien tai` | `agent audit` |
 | Kiem tra/chuan bi release | `Hay dung agent release de kiem tra release readiness` | `agent release` |
+| Lam viec ve loi Rust dung chung | `Tiep tuc Rust core` | `agent rust-core` |
 
 Neu user noi chung chung:
 
@@ -169,6 +170,7 @@ Neu user khong chi dinh hep, dung agent purpose-level.
 | `docs` | `viezan-product-engineering` | `viezan-doc-sync`, `viezan-i18n-audit` | `sync-docs`, `audit-i18n-coverage` |
 | `audit` | `viezan-product-engineering`, `generate-code` | `viezan-ipc-security-audit`, `viezan-i18n-audit`, `viezan-extension-ux`, `viezan-live-perf-audit` | `audit-local-first-security`, `audit-i18n-coverage`, `audit-extension-ux`, `audit-live-perf` |
 | `release` | `viezan-product-engineering`, `generate-code` | `viezan-ipc-security-audit`, `viezan-i18n-audit`, `viezan-doc-sync`, `viezan-extension-ux`, `viezan-live-perf-audit` | `release-readiness`, `audit-local-first-security`, `audit-i18n-coverage`, `audit-extension-ux`, `audit-live-perf`, `sync-docs` |
+| `rust-core` | `rust-core`, `viezan-product-engineering` | `viezan-rust-core` | `rust-core-migration`, `sync-docs` |
 
 ---
 
@@ -180,6 +182,7 @@ Neu user khong chi dinh hep, dung agent purpose-level.
 | `agent docs` / `workflow sync-docs` | `docs/agents/reports/doc-sync-report-YYYYMMDD-HHmm.md` |
 | `agent audit` | `docs/agents/reports/audit-report-YYYYMMDD-HHmm.md` |
 | `agent release` | `docs/agents/reports/release-readiness-report-YYYYMMDD-HHmm.md` |
+| `agent rust-core` / `workflow rust-core-migration` | `docs/migration/rust-core/RC-NN.md` |
 | `workflow check-dup-hardcode` | `docs/agents/fixes/dup-hardcode-report-YYYYMMDD-HHmm.md` |
 | `workflow split-ui-component` | `docs/agents/reports/split-ui-report-YYYYMMDD-HHmm.md` |
 | `workflow fix-vscode-problems` | `docs/agents/reports/vscode-problems-report-YYYYMMDD-HHmm.md` |
@@ -221,3 +224,15 @@ Với thiết kế/review UI, skill UX dùng [UI UX Pro Max cho Viezan](skill/vi
 Plan: [docs/migration](../migration/README.md).
 Report: `docs/migration/reports/native-migration-report-*.md`.
 Đây là capability mới; chưa thay kiến trúc Electron đang vận hành.
+
+## Rust core
+
+Muc dich: gop logic nghiep vu Swift va C++ thanh mot loi Rust, moi lan mot story.
+
+- Diem vao: `docs/migration/rust-core/README.md`.
+- Agent: `docs/agents/agent/rust-core/rust-core.json` (prompt mau cho dev, QA va review nam trong README cua agent).
+- Viec can lam: `docs/plans/rust-core-backlog.md`.
+
+```text
+Tiep tuc Rust core.
+```

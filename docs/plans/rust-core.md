@@ -8,6 +8,7 @@ liệu này được merge. Ngày: 2026-12-19.
 - Việc cần làm: [backlog story](rust-core-backlog.md).
 - Luật ở ranh giới core và UI: [hợp đồng FFI](rust-core-ffi.md).
 - Agent: [`rust-core`](../agents/agent/rust-core/README.md).
+- Bắt đầu một phiên làm việc: [điểm vào](../migration/rust-core/README.md).
 
 Tài liệu này nối tiếp mục "Lõi: Rust library sau spike" trong
 [kiến trúc migration](../migration/architecture.md). Ở đó Rust mới là ứng viên;
@@ -133,7 +134,13 @@ Mỗi module đi qua đúng các bước sau, mỗi bước là một commit ki�
   và RC-13.
 - Mỗi crate mới cần lý do, giấy phép và tình trạng bảo trì ghi trong báo cáo
   story. Không thêm phụ thuộc khi PO chưa đồng ý, theo `AGENTS.md`.
-- `target/` không được commit.
+- Cargo build vào `.native-build/cargo`, thư mục đã nằm trong `.gitignore`, cấu
+  hình trong `.cargo/config.toml`. Mọi phiên dùng chung thư mục này; không tạo
+  thêm thư mục build hay worktree.
+- Sandbox của Codex không có mạng. Crate được tải trước ngoài sandbox, trong
+  sandbox build với `--offline`. RC-02 kiểm chứng cách này.
+- `npm run check:rust-env` cho biết máy đã đủ công cụ chưa. Lệnh chỉ đọc phiên
+  bản, không cài gì.
 
 ## 8. Rủi ro
 
@@ -144,6 +151,8 @@ Mỗi module đi qua đúng các bước sau, mỗi bước là một commit ki�
 | Hai bản logic hiện tại vốn đã khác nhau | Fixture lộ ra kết quả lệch | Bước 1 của mục 6: dừng và hỏi PO |
 | Agent mở rộng phạm vi | Story chuyển module kèm đổi hành vi hoặc refactor | Luật trong `docs/agents/rule/rust-core/rules.json`, QA đọc diff |
 | Bí mật lọt qua ranh giới | Khoá API xuất hiện trong log, fixture, báo cáo | Core chỉ lấy khoá lúc gọi qua trait, không giữ trong trạng thái |
+| Các thư viện Ed25519 xử lý trường hợp biên khác nhau | CryptoKit, TweetNaCl và crate Rust cho kết quả khác nhau trên chữ ký không chuẩn | RC-10 đưa trường hợp biên vào fixture; bản Rust không được dễ dãi hơn hai bản hiện tại |
+| Agent không build được trong sandbox | Cargo báo lỗi mạng hoặc lỗi ghi ngoài workspace | Tải crate trước, build `--offline`, RC-02 kiểm chứng |
 | Kế hoạch kéo dài, hai kiến trúc cùng tồn tại | Module chuyển dở nhiều sprint | Một module chỉ "xong" khi bản cũ đã bị xoá |
 
 ## 9. Số đo phải ghi

@@ -14,6 +14,7 @@
   },
   "rules": [
     "Take work only from the Rust core backlog, one story at a time, and keep changes inside the story's file areas.",
+    "Start each session from docs/migration/rust-core/README.md and run npm run check:rust-env before the first cargo command.",
     "A module move changes no user-visible behavior. Behavior changes and refactors are separate stories.",
     "Parity fixtures in contracts/native-workbench are the oracle. Extend the fixture, including invalid inputs, before porting a module. Never edit a fixture to make a test pass.",
     "When the Swift and C++ implementations disagree on a fixture, stop, record both results and ask the Product Owner which is correct.",
@@ -24,13 +25,16 @@
     "Keep the existing Swift and C++ public signatures while switching their bodies to the core. Delete the replaced implementation only after every platform that uses it passes its tests.",
     "Do not add a crate without Product Owner approval. Record its purpose, licence and maintenance state in the story report.",
     "An architecture change needs an ADR in docs/adr before code.",
-    "Report cargo, Swift and Qt test results separately. Never infer Windows or Linux results from macOS."
+    "Report cargo, Swift and Qt test results separately. Never infer Windows or Linux results from macOS.",
+    "Cargo builds into the shared .native-build/cargo directory. Do not create worktrees or other build directories."
   ],
   "references": {
     "plan": "../../../plans/rust-core.md",
     "backlog": "../../../plans/rust-core-backlog.md",
     "ffi_contract": "../../../plans/rust-core-ffi.md",
     "adr": "../../../adr/README.md",
-    "architecture": "../../../migration/architecture.md"
+    "architecture": "../../../migration/architecture.md",
+    "start_here": "../../../migration/rust-core/README.md",
+    "report_template": "../../../migration/rust-core/TEMPLATE.md"
   }
 }

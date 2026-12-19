@@ -21,6 +21,7 @@ Ngày: 2026-10-26. Desktop trước; mobile chỉ thiết kế ranh giới kiế
 - [Native code 39: UI/UX Review 18 trên SwiftUI và Qt, có ảnh chạy thật](native-implementation/native-code-39.md)
 - [Bằng chứng runtime và kiểm thử](native-implementation/verification.md)
 - [Kiến trúc và lộ trình](architecture.md)
+- [Rust core: bắt đầu ở đây](rust-core/README.md)
 - [Quy tắc UI/UX đa nhiệm](workbench-ux.md)
 - [Ma trận nghiệm thu](acceptance.md)
 - [Review 01: màn hình, bằng chứng và giới hạn](review-01.md)
