@@ -2277,6 +2277,15 @@ private slots:
         }
         QFile::remove(path);
     }
+    void updateCheckSignalsBusyUntilCancelled() {
+        NativeUpdates updates;
+        QList<bool> busyStates;
+        connect(&updates, &NativeUpdates::changed, this, [&] { busyStates.append(updates.busy()); });
+        updates.check();
+        QCOMPARE(busyStates, QList<bool>{true});
+        updates.cancel();
+        QCOMPARE(busyStates, (QList<bool>{true, false}));
+    }
     void updateInstaller() {
         NativeUpdates updates;
         QVERIFY(!updates.canInstall());
@@ -5080,6 +5089,48 @@ private slots:
         restore(true);
         QVERIFY(bridge.state().value("pinnedModels").toStringList().isEmpty());
     }
+    void blockedTranscriptPreservesBackupUntilReload() {
+        TemporaryHistoryProfile profile;
+        QVERIFY(profile.valid());
+        const auto transcripts = profile.dir.filePath("interpretation.json");
+        QVERIFY(writeBytes(transcripts, "broken"));
+        WorkbenchBridge bridge(nullptr, profile.dir.filePath("workbench.json"), false);
+        QVERIFY(!bridge.loadBlocked());
+        QVERIFY(bridge.interpretation()->blocked());
+        QVERIFY(bridge.interpretation()->sessions().isEmpty());
+
+        QQmlEngine engine;
+        engine.rootContext()->setContextProperty("workbench", &bridge);
+        QQmlComponent component(&engine, QUrl("qrc:/qml/DataSettings.qml"));
+        QScopedPointer<QObject> settings(component.createWithInitialProperties({{"bridge", QVariant::fromValue(&bridge)}}));
+        QVERIFY2(settings, qPrintable(component.errorString()));
+        auto *button = settings->findChild<QQuickItem *>("settings-export-backup");
+        QVERIFY(button && !button->isEnabled());
+        QCOMPARE(qmlValue(button, "Accessible.name").toString(), bridge.strings().value("exportBackup").toString());
+
+        const auto path = profile.dir.filePath("backup.json");
+        const auto url = QUrl::fromLocalFile(path);
+        const auto original = NativeBackup::exportData(bridge.state(), {meetingFixture("original")});
+        QVERIFY(NativeBackup::preview(original).valid);
+        QVERIFY(writeBytes(path, original));
+        bridge.exportBackup(url);
+        QTRY_VERIFY(!bridge.backupBusy());
+        QVERIFY2(fileBytes(path) == original, qPrintable(bridge.backupStatus()));
+        QCOMPARE(bridge.backupStatus(), QString("interpretStorageError"));
+
+        const QVariantList recovered{meetingFixture("recovered")};
+        QVERIFY(writeBytes(transcripts, QJsonDocument::fromVariant(recovered).toJson()));
+        bridge.interpretation()->reload();
+        QVERIFY(!bridge.interpretation()->blocked());
+        QVERIFY(button->isEnabled());
+        bridge.exportBackup(url);
+        QTRY_VERIFY(!bridge.backupBusy());
+        QCOMPARE(bridge.backupStatus(), QString("succeeded"));
+        const auto preview = NativeBackup::preview(fileBytes(path));
+        QVERIFY(preview.valid);
+        QCOMPARE(preview.interpretation, recovered);
+    }
+
     void failedBackupPreservesBothStores_data() {
         QTest::addColumn<QString>("fault");
         for (const QString fault : {"workspace-write", "transcript-write", "attachment-conflict", "blocked-reload", "shutdown"})
@@ -5491,6 +5542,50 @@ private slots:
         chunk(bridge, task, "Wrong language");
         QCOMPARE(current(bridge).value("output").toString(), QString());
         QCOMPARE(latest(bridge).value("status").toString(), QString("cancelled"));
+    }
+    void windowCloseKeepsBridgeUsable_data() {
+        QTest::addColumn<bool>("failFirstSave");
+        QTest::newRow("close-and-reopen") << false;
+        QTest::newRow("failed-save-and-retry") << true;
+    }
+    void windowCloseKeepsBridgeUsable() {
+        QFETCH(bool, failFirstSave);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("state.json");
+        WorkbenchBridge bridge(nullptr, path, false);
+        bridge.command("route", {{"value", "chat"}});
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("workbench", &bridge);
+        engine.load(QUrl("qrc:/qml/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window && window->isVisible());
+
+        QString draft = "Before closing";
+        bridge.command("draft", {{"value", draft}});
+        if (failFirstSave) {
+            QVERIFY(QFile::remove(path));
+            QVERIFY(QDir().mkdir(path));
+            QVERIFY(!window->close());
+            QVERIFY(window->isVisible());
+            QCOMPARE(bridge.storageError(), QString("storageError"));
+            draft = "Edited after save failed";
+            bridge.command("draft", {{"value", draft}});
+            QCOMPARE(current(bridge).value("draft").toString(), draft);
+            QVERIFY(QDir().rmdir(path));
+        }
+        QVERIFY(window->close());
+        QVERIFY(!window->isVisible());
+        QVERIFY(bridge.storageError().isEmpty());
+        WorkbenchBridge restored(nullptr, path, false);
+        QCOMPARE(current(restored).value("draft").toString(), draft);
+
+        window->show();
+        bridge.command("draft", {{"value", "After reopening"}});
+        QCOMPARE(current(bridge).value("draft").toString(), QString("After reopening"));
+        bridge.command("submit");
+        QCOMPARE(latest(bridge).value("status").toString(), QString("running"));
+        QCOMPARE(latest(bridge).value("request").toMap().value("input").toString(), QString("After reopening"));
     }
     void saveFailureCanRetryWithoutLosingDraft() {
         QTemporaryDir dir;

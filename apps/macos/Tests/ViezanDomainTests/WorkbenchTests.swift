@@ -1315,6 +1315,43 @@ func applicationHelperTrashesAndRestoresOnlyTheFixtureLink() throws {
     #expect(store.session.id == dictionary)
 }
 
+@Test @MainActor func openingASessionAfterTheBreakKeepsThatSession() throws {
+    let store = WorkbenchStore(persistence: MemoryPersistence(), automaticProvider: false)
+    var now: Double = 1_000_000
+    store.clock = { now }
+    store.navigate(.translate)
+    let finished = store.session.id
+    store.setDraft(finished, "Good evening")
+    let task = try #require(store.submit(finished))
+    store.receive(taskID: task.id, attemptID: task.attemptID, chunk: "Chào buổi tối", terminal: .succeeded)
+    store.navigate(.chat); now += WorkbenchStore.resetAfter[.translate]!
+    // Chosen from history or Home: the views select the session, then navigate to its feature.
+    store.select(finished); store.navigate(.translate)
+    #expect(store.session.id == finished)
+    #expect(store.resetNotice == nil)
+}
+
+@Test @MainActor func reopeningAPreviousTurnThatWasDeletedOrArchivedKeepsTheFreshTurn() throws {
+    for archive in [false, true] {
+        let store = WorkbenchStore(persistence: MemoryPersistence(), automaticProvider: false)
+        var now: Double = 1_000_000
+        store.clock = { now }
+        store.navigate(.translate)
+        let finished = store.session.id
+        store.setDraft(finished, "Good evening")
+        let task = try #require(store.submit(finished))
+        store.receive(taskID: task.id, attemptID: task.attemptID, chunk: "Chào buổi tối", terminal: .succeeded)
+        store.navigate(.chat); now += WorkbenchStore.resetAfter[.translate]!; store.navigate(.translate)
+        let fresh = store.session.id
+        #expect(fresh != finished)
+        if archive { store.archiveSession(finished, archived: true) } else { try store.removeSession(finished) }
+        store.reopenPrevious()
+        #expect(store.resetNotice == nil)
+        #expect(store.session.id == fresh)
+        _ = try store.workspace.validated()
+    }
+}
+
 @Test func shortcutKeyNamesRoundTripThroughTheRegistryFormat() {
     #expect(DesktopIntegration.keyName(code: 17) == "T")
     #expect(DesktopIntegration.keyName(code: 49) == "Space")
@@ -1466,6 +1503,24 @@ func applicationHelperTrashesAndRestoresOnlyTheFixtureLink() throws {
     #expect(store.session.hasWork == false)
     // Other features' empty sessions are not this feature's business.
     #expect(store.workspace.sessions.contains { $0.feature == .translate })
+}
+
+@Test @MainActor func undoingASessionDeleteRestoresItsTasksAndComparisons() throws {
+    let store = WorkbenchStore(persistence: MemoryPersistence(), automaticProvider: false)
+    store.navigate(.translate); let id = store.session.id
+    store.setDraft(id, "Xin chào")
+    let task = try #require(store.submit(id))
+    store.receive(taskID: task.id, attemptID: task.attemptID, chunk: "Hello", terminal: .failed)
+    store.compare(id, models: ["demo.standard", "demo.slow"])
+    for item in store.comparisons(id) { if let running = store.running(item.id) { store.cancel(running.id) } }
+    let columns = store.comparisons(id).map(\.id), tasks = store.workspace.tasks.map(\.id)
+    #expect(columns.count == 2)
+    let removed = try store.removeSession(id)
+    #expect(store.workspace.tasks.isEmpty && store.comparisons(id).isEmpty)
+    store.restoreSession(removed.session, at: removed.index, comparisons: removed.comparisons, tasks: removed.tasks)
+    #expect(store.comparisons(id).map(\.id) == columns)
+    #expect(store.workspace.tasks.map(\.id) == tasks)
+    _ = try store.workspace.validated()
 }
 
 @Test @MainActor func removingASessionIsUndoableAndKeepsAnActiveSession() throws {
@@ -1669,6 +1724,17 @@ func applicationHelperTrashesAndRestoresOnlyTheFixtureLink() throws {
     #expect(WorkbenchStore.historyTime(legacy, archived: true) == 50)
     var saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(legacy)) as? [String: Any]); saved.removeValue(forKey: "archivedAt")
     #expect(try JSONDecoder().decode(Session.self, from: JSONSerialization.data(withJSONObject: saved)).archivedAt == nil)
+}
+
+@Test @MainActor func archivingTheOnlyTranslationWithComparisonsOpensAFreshTurn() throws {
+    let store = WorkbenchStore(persistence: MemoryPersistence(), automaticProvider: false)
+    store.navigate(.translate); let id = store.session.id
+    store.setDraft(id, "Xin chào")
+    store.compare(id, models: ["demo.standard", "demo.slow"])
+    #expect(store.comparisons(id).count == 2)
+    store.archiveSession(id, archived: true)
+    #expect(store.session.id != id)
+    #expect(store.session.comparisonParent == nil)
 }
 
 @Test @MainActor func comparisonKeepsTheCallersColumnOrder() throws {

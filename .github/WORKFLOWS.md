@@ -4,12 +4,16 @@
   Windows and Linux. These jobs run only when GitHub triggers the workflow.
 - `docs.yml`: source/manifest/README consistency, generated resources and shared domain tests.
 - `release.yml`: packages every platform on GitHub-hosted runners when a push to
-  `develop` changes the version in `package.json`, or on manual dispatch. Runs
-  from `develop` publish the GitHub Release and create its `vX.Y.Z` tag; runs
-  from any other ref only prepare a draft for a new version. With a Developer
-  ID identity, both macOS packages require Apple notarization. When both the
-  Developer ID certificate and its password are absent, every ref, including
-  `develop`, uses the project's pinned Apple Development identity for Preview.
+  `develop` changes the version in `package.json`, or on manual dispatch.
+  For an unpublished version, `develop` publishes a new release or updates and
+  publishes the existing draft, creating the `vX.Y.Z` tag. Other refs create
+  or update a draft.
+  If the release is already public, reruns from every ref finish successfully
+  and leave its assets and release notes intact. The tested packages are in
+  the run's artifacts. Bump the version in `package.json` to publish them.
+  With a Developer ID identity, both macOS packages require Apple notarization.
+  When both the Developer ID certificate and its password are absent, every ref,
+  including `develop`, uses the project's pinned Apple Development identity for Preview.
   Each Mac runner opens the installed app in an empty profile and after
   replacing releases 2.4.2, 2.5.2 and 2.6.0.
   Windows signing remains optional.

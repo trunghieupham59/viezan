@@ -170,7 +170,7 @@ struct HistoryLibrary: View {
             let removed = try store.removeSession(id)
             selected = next
             ToastCenter.shared.show(store.text("sessionDeleted") + ": " + store.title(item), key: "delete-" + id, actionLabel: store.text("undo")) {
-                store.restoreSession(removed.session, at: removed.index); selected = id
+                store.restoreSession(removed.session, at: removed.index, comparisons: removed.comparisons, tasks: removed.tasks); selected = id
             }
         } catch { ToastCenter.shared.show(store.text("dataOperationError"), key: "history-delete", error: true) }
     }

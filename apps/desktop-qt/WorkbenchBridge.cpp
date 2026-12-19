@@ -686,8 +686,13 @@ QVariantMap WorkbenchBridge::backupPreview() const {
 }
 void WorkbenchBridge::dismissBackup() { if (!m_backupBusy) { m_backupPreview = {}; emit changed(); } }
 void WorkbenchBridge::exportBackup(const QUrl &url) {
-    if (m_loadBlocked || m_backupBusy || !url.isLocalFile()) return;
-    m_backupBusy = true; m_backupStatus.clear(); emit changed(); const auto snapshot = m_state; const auto meetings = m_interpretation.sessions();
+    if (m_backupBusy || !url.isLocalFile()) return;
+    if (m_interpretation.blocked()) {
+        m_backupStatus = "interpretStorageError"; emit changed(); return;
+    }
+    if (m_loadBlocked) return;
+    const auto snapshot = m_state; const auto meetings = m_interpretation.sessions();
+    m_backupBusy = true; m_backupStatus.clear(); emit changed();
     auto *watcher = new QFutureWatcher<bool>(this);
     connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher] {
         m_backupStatus = watcher->result() ? "succeeded" : "backupError"; m_backupBusy = false; watcher->deleteLater(); emit changed();

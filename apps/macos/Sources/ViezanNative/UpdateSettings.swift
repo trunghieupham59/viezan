@@ -40,12 +40,12 @@ enum UpdateSummary {
     if updates.downloaded != nil, let release = updates.release { return store.text("updateReadyVersion").replacingOccurrences(of: "{version}", with: release.version) }
     // Settings-Update: the package size and when Viezan last checked.
     let checked = updates.checkedAt.map { store.text("updateCheckedAgo").replacingOccurrences(of: "{time}", with: relativeTime($0, store: store)) }
+    if updates.status == "updateError" { return store.text("updateError") }
     if let release = updates.release {
         let size = release.size.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
         return ([store.text("updateAvailableVersion").replacingOccurrences(of: "{version}", with: release.version)] + [size, checked].compactMap { $0 }).joined(separator: " · ")
     }
     if updates.status == "updateCurrent" { return ([store.text("updateLatestVersion").replacingOccurrences(of: "{version}", with: shortVersion)] + [checked].compactMap { $0 }).joined(separator: " · ") }
-    if updates.status == "updateError" { return store.text("updateError") }
     return ""
 }
 

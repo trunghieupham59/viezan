@@ -314,7 +314,7 @@ ApplicationWindow {
     }
     onWidthChanged: if (history.visible) placeHistory()
     onHeightChanged: if (history.visible) placeHistory()
-    onClosing: function(close) { workbench.shutdown(); if (workbench.storageError && !workbench.loadBlocked) close.accepted = false }
+    onClosing: function(close) { workbench.save(); if (workbench.storageError && !workbench.loadBlocked) close.accepted = false }
     // macOS keeps the system menu. Other platforms register window shortcuts
     // independently of the hidden menu, with the same action enabled rules.
     component ShellAction: Action {

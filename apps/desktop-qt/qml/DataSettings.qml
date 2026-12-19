@@ -60,7 +60,7 @@ ColumnLayout {
             width: parent.width; spacing: data.metrics.small
             Kit.CardRow {
                 title: data.t("exportBackup")
-                Kit.GlassButton { text: data.t("exportBackup"); enabled: !data.bridge.backupBusy && !data.bridge.loadBlocked; popupOpen: exportPicker.visible; onClicked: exportPicker.open() }
+                Kit.GlassButton { objectName: "settings-export-backup"; text: data.t("exportBackup"); enabled: !data.bridge.backupBusy && !data.bridge.loadBlocked && !data.bridge.interpretation.blocked; popupOpen: exportPicker.visible; onClicked: exportPicker.open() }
             }
             Kit.CardRow {
                 title: data.t("importBackup"); divider: data.bridge.backupPreview.newSessions !== undefined
@@ -84,7 +84,7 @@ ColumnLayout {
             Label { text: data.t(data.bridge.backupStatus); visible: !!data.bridge.backupStatus; wrapMode: Text.Wrap; Layout.fillWidth: true }
         }
     }
-    Connections { target: data.bridge; function onChanged() { if (data.lastBackupStatus !== data.bridge.backupStatus) { data.lastBackupStatus = data.bridge.backupStatus; if (data.lastBackupStatus && !data.bridge.backupBusy) data.feedback(data.t(data.lastBackupStatus), data.lastBackupStatus === "backupError") } } }
+    Connections { target: data.bridge; function onChanged() { if (data.lastBackupStatus !== data.bridge.backupStatus) { data.lastBackupStatus = data.bridge.backupStatus; if (data.lastBackupStatus && !data.bridge.backupBusy) data.feedback(data.t(data.lastBackupStatus), data.lastBackupStatus === "backupError" || data.lastBackupStatus === "interpretStorageError") } } }
     property string lastBackupStatus: ""
     FileDialog { id: exportPicker; fileMode: FileDialog.SaveFile; defaultSuffix: "json"; nameFilters: ["JSON (*.json)"]; onAccepted: data.bridge.exportBackup(selectedFile) }
     FileDialog { id: importPicker; fileMode: FileDialog.OpenFile; nameFilters: ["JSON (*.json)"]; onAccepted: { restorePreferences.checked = false; data.bridge.inspectBackup(selectedFile) } }

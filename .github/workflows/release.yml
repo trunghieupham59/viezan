@@ -1,7 +1,7 @@
 name: Package Native Release
 # Builds every platform on GitHub-hosted runners and attaches the packages to a
-# GitHub Release. Runs from develop publish the release and create its tag;
-# runs from any other ref only prepare a draft.
+# GitHub Release. For unpublished versions, develop publishes the release and
+# other refs prepare a draft. A rerun keeps published releases intact.
 #
 # Both notarized macOS packages and development-signed Previews support in-app updates.
 # A preview_only dispatch tests both Mac architectures and skips the release job.
@@ -453,8 +453,8 @@ jobs:
             edit_flags=""
           fi
           if existing_draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"; then
-            if [ "$GITHUB_REF" != "refs/heads/develop" ] && [ "$existing_draft" != true ]; then
-              echo "::notice::$tag is already public. The tested packages are available in this run's artifacts."
+            if [ "$existing_draft" != true ]; then
+              echo "::notice::$tag is already public. The tested packages are available in this run's artifacts. Bump the version to publish them."
               exit 0
             fi
             gh release upload "$tag" assets/* --clobber
