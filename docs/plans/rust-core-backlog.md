@@ -121,11 +121,11 @@ rõ ràng.
   `apps/macos/Sources/ViezanDomain/NativeUpdates.swift`, `scripts/native/build.py`.
 - **Nghiệm thu:**
   - Chữ ký các hàm Swift công khai giữ nguyên.
-  - `python3 scripts/native/build.py --target macos` build core trước rồi mới
-    build app, không cần bước tay.
+  - `python3 scripts/native/build.py --target macos --configuration Debug --output .native-build/review`
+    build core trước rồi mới build app, không cần bước tay.
   - Báo cáo ghi cách SwiftPM liên kết thư viện và lý do chọn.
   - Bản xác minh cũ bằng Swift bị xoá.
-- **Kiểm tra:** `swift test --package-path apps/macos`, build Debug macOS.
+- **Kiểm tra:** `swift test --package-path apps/macos`, và lệnh build ở trên.
 
 ### RC-13: Cầu C++ và đổi ruột `NativeUpdates.cpp`
 
