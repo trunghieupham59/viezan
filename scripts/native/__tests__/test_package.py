@@ -1,7 +1,9 @@
 """Native release packaging and legacy update feeds."""
-from contextlib import redirect_stderr
+from contextlib import ExitStack, redirect_stderr
+import hashlib
 import importlib.util
 import io
+import json
 import pathlib
 import plistlib
 import subprocess
@@ -15,6 +17,7 @@ sys.path.insert(0, str(SCRIPTS))
 spec = importlib.util.spec_from_file_location("viezan_package", SCRIPTS / "package.py")
 package = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package)
+import package_macos_preview as preview
 from verify_macos_dmg import DEVELOPER_ID, PREVIEW_CERTIFICATE, PREVIEW_REQUIREMENT, VIEZAN_REQUIREMENT, verify_app
 
 # SHA-512 of b"abc" (FIPS 180-4 test vector), base64-encoded as electron-updater expects.
@@ -110,6 +113,69 @@ class MacReleaseTests(unittest.TestCase):
             self.assertEqual(command[command.index('--keychain-profile') + 1], 'profile')
             self.assertEqual(command[command.index('--keychain') + 1], 'ci.keychain-db')
             staple.assert_called_once_with('xcrun', 'stapler', 'staple', 'Viezan.app')
+
+
+class MacPreviewPackageTests(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        directory = stack.enter_context(tempfile.TemporaryDirectory())
+        self.source = pathlib.Path(directory) / 'Viezan.app'
+        self.output = pathlib.Path(directory) / 'packages'
+        self.contents = b'verified disk image fixture'
+        stack.enter_context(patch.object(preview, 'run'))  # ditto
+        stack.enter_context(patch.object(preview, 'sign_mac'))
+        self.create = stack.enter_context(patch.object(preview, 'create_dmg',
+            side_effect=lambda disk, image, volume: image.write_bytes(self.contents)))
+        self.verify = stack.enter_context(patch.object(preview, 'verify_dmg'))
+
+    def test_manifest_describes_the_verified_image_under_its_update_name(self):
+        for arch in ('arm64', 'x64'):
+            with self.subTest(arch=arch):
+                output = self.output / arch
+                manual = preview.package_preview(self.source, output, arch, '2.6.2')
+                image = output / f'Viezan-2.6.2-darwin-{arch}.dmg'
+                manifest = image.with_suffix('.json')
+                self.assertEqual(manual, output / f'Viezan-2.6.2-preview-{arch}.dmg')
+                self.assertEqual(set(output.iterdir()), {manual, image, manifest})
+                self.assertTrue(manual.samefile(image))
+                self.assertEqual(image.read_bytes(), self.contents)
+                expected = {'version': '2.6.2', 'platform': 'darwin', 'architecture': arch,
+                            'artifacts': [{'name': image.name, 'size': len(self.contents),
+                                           'sha256': hashlib.sha256(self.contents).hexdigest()}]}
+                self.assertEqual(manifest.read_bytes(), (json.dumps(expected, indent=2) + '\n').encode())
+                self.create.assert_called_once()
+                self.verify.assert_called_once_with(self.create.call_args.args[1], preview_arch=arch, version='2.6.2')
+                self.create.reset_mock()
+                self.verify.reset_mock()
+
+    def test_existing_destination_preserves_all_files(self):
+        for name in ('Viezan-2.6.2-preview-arm64.dmg', 'Viezan-2.6.2-darwin-arm64.dmg',
+                     'Viezan-2.6.2-darwin-arm64.json'):
+            with self.subTest(name=name):
+                output = self.output / name
+                output.mkdir(parents=True)
+                existing = output / name
+                existing.write_bytes(b'original')
+                with self.assertRaises(FileExistsError):
+                    preview.package_preview(self.source, output, 'arm64', '2.6.2')
+                self.assertEqual(list(output.iterdir()), [existing])
+                self.assertEqual(existing.read_bytes(), b'original')
+                self.create.assert_not_called()
+
+    def test_failed_verification_publishes_nothing(self):
+        self.verify.side_effect = ValueError('invalid image')
+        with self.assertRaisesRegex(ValueError, 'invalid image'):
+            preview.package_preview(self.source, self.output, 'arm64', '2.6.2')
+        self.assertEqual(list(self.output.iterdir()), [])
+
+    def test_collision_during_packaging_preserves_the_other_manifest(self):
+        manifest = self.output / 'Viezan-2.6.2-darwin-arm64.json'
+        self.verify.side_effect = lambda *args, **kwargs: manifest.write_bytes(b'other build')
+        with self.assertRaises(FileExistsError):
+            preview.package_preview(self.source, self.output, 'arm64', '2.6.2')
+        self.assertEqual(list(self.output.iterdir()), [manifest])
+        self.assertEqual(manifest.read_bytes(), b'other build')
 
 
 class LegacyFeedTests(unittest.TestCase):

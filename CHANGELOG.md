@@ -8,6 +8,8 @@ Entries describe their version's source and do not certify that an installer has
 
 ## [2.6.2]
 
+- macOS Preview supports in-app updates again. Once 2.6.2 is published,
+  Viezan 2.6.0 and 2.6.1 on macOS will find it through **Check for updates**.
 - On Windows and Linux, Settings › App updates no longer freezes while showing
   long release notes. Viezan 2.6.0 and 2.6.1 can freeze there when they find a
   newer version; install it from the GitHub release page instead.

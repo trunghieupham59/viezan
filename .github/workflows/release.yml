@@ -3,7 +3,8 @@ name: Package Native Release
 # GitHub Release. Runs from develop publish the release and create its tag;
 # runs from any other ref only prepare a draft.
 #
-# macOS produces notarized distribution packages or manual-install Preview DMGs.
+# Both notarized macOS packages and development-signed Previews support in-app updates.
+# A preview_only dispatch tests both Mac architectures and skips the release job.
 # Windows signing optionally uses WINDOWS_DEV_CERT_PFX / WINDOWS_DEV_CERT_PASSWORD.
 # The Windows upgrade check requires any supplied signature to be valid on a
 # fresh runner. Unsigned Windows installers use the manual upgrade route.
@@ -21,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       preview_only:
-        description: Build and test just the two internal macOS Preview DMGs as workflow artifacts
+        description: Build and test macOS Previews for both architectures as workflow artifacts
         type: boolean
         default: false
 permissions:
@@ -81,9 +82,9 @@ jobs:
           HAS_PREVIEW_CERT: ${{ secrets.MACOS_PREVIEW_DEVELOPMENT_P12 != '' }}
           HAS_PREVIEW_PASSWORD: ${{ secrets.MACOS_PREVIEW_DEVELOPMENT_PASSWORD != '' }}
         run: |
-          if [[ "$PREVIEW_ONLY" == true || ( "$GITHUB_REF" != refs/heads/develop && "$HAS_CERT" == false && "$HAS_PASSWORD" == false ) ]]; then
+          if [[ "$PREVIEW_ONLY" == true || ( "$HAS_CERT" == false && "$HAS_PASSWORD" == false ) ]]; then
             if [[ "$HAS_PREVIEW_CERT" != true || "$HAS_PREVIEW_PASSWORD" != true ]]; then
-              echo "::error::Internal Previews require the pinned Apple Development identity and its password."
+              echo "::error::macOS Previews require the pinned Apple Development identity and its password."
               exit 1
             fi
             echo "mode=preview" >> "$GITHUB_OUTPUT"
@@ -388,23 +389,17 @@ jobs:
           done
           version="$(node -p "require('./package.json').version")"
           openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/update-public.pem"
-          platforms=(win32-x64 linux-x64)
-          if [[ "$MACOS_MODE" == preview ]]; then
-            for arch in arm64 x64; do
-              test -s "assets/Viezan-$version-preview-$arch.dmg"
-              if compgen -G "assets/Viezan-$version-darwin-$arch.*" >/dev/null; then
-                echo "::error::Unexpected macOS distribution assets in Preview mode."
-                exit 1
-              fi
-            done
-          else
-            platforms+=(darwin-arm64 darwin-x64)
+          for arch in arm64 x64; do
+            image="assets/Viezan-$version-darwin-$arch.dmg"
+            if [[ "$MACOS_MODE" == preview ]]; then
+              preview="assets/Viezan-$version-preview-$arch.dmg"
+              test -s "$preview"
+              cmp "$preview" "$image"
+            fi
             # Electron 2.4.2's fallback uses a fixed name when GitHub's API is rate-limited.
-            for arch in arm64 x64; do
-              ln "assets/Viezan-$version-darwin-$arch.dmg" "assets/Viezan-$version-$arch.dmg"
-            done
-          fi
-          for platform in "${platforms[@]}"; do
+            ln "$image" "assets/Viezan-$version-$arch.dmg"
+          done
+          for platform in win32-x64 linux-x64 darwin-arm64 darwin-x64; do
             manifest="assets/Viezan-$version-$platform.json"
             test -s "$manifest"
             openssl pkeyutl -sign -rawin -inkey "$key" -in "$manifest" | base64 -w0 > "$manifest.sig"
@@ -433,7 +428,8 @@ jobs:
             if [[ "$MACOS_MODE" == preview ]]; then
               base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag/Viezan-$version-preview"
               echo "macOS Preview downloads: [Apple Silicon]($base-arm64.dmg) · [Intel]($base-x64.dmg)."
-              echo "These internal test builds use the project's pinned Apple Development certificate and have not been notarized by Apple. Drag Viezan to Applications and open it. If you trust this build and macOS offers Open Anyway, choose it in System Settings → Privacy & Security."
+              echo "On macOS, Viezan 2.6.0 and later can use **Check for updates** in the app."
+              echo "Preview builds use the project's pinned Apple Development certificate and have not been notarized by Apple. For a manual install, drag Viezan to Applications and open it. If macOS blocks the first launch and you trust the build, choose **Open Anyway** in System Settings → Privacy & Security."
             else
               echo "macOS: open the DMG for your Mac, drag Viezan to Applications, then open Viezan from Applications."
             fi
