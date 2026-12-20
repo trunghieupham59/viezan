@@ -28,6 +28,8 @@
 #include "../Interpretation.h"
 #include <QStandardPaths>
 #include <QScopeGuard>
+#include <QSemaphore>
+#include <QThreadPool>
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFont>
@@ -5297,6 +5299,62 @@ private slots:
         QVERIFY(!reopened.loadBlocked());
         QCOMPARE(current(reopened), session);
     }
+    void undoTranslationDeletionRestoresComparisonsAndTasks() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("state.json");
+        WorkbenchBridge bridge(nullptr, path, false);
+        bridge.command("navigate", {{"feature", "translate"}});
+        const auto id = current(bridge).value("id").toString();
+        bridge.command("draft", {{"value", "Hello"}});
+        bridge.command("submit");
+        const auto finish = [&](const QVariantMap &task, const QString &output) {
+            bridge.command("receive", {{"taskID", task.value("id")}, {"attemptID", task.value("attemptID")},
+                                       {"chunk", output}, {"terminal", "succeeded"}});
+        };
+        finish(latest(bridge), "Parent result");
+        bridge.command("compare", {{"sessionID", id}, {"models", QStringList{"ollama:a", "ollama:b"}}});
+        for (const auto &value : bridge.state().value("tasks").toList()) {
+            const auto task = value.toMap();
+            if (task.value("status") == "running") finish(task, "Result " + task.value("request").toMap().value("model").toString());
+        }
+        const auto comparisons = [&](const WorkbenchBridge &store) {
+            QVariantList children;
+            for (const auto &value : store.state().value("sessions").toList())
+                if (value.toMap().value("comparisonParent") == id) children.append(value);
+            return children;
+        };
+        const auto parent = current(bridge);
+        const auto columns = comparisons(bridge);
+        const auto tasks = bridge.state().value("tasks").toList();
+        QCOMPARE(columns.size(), 2);
+        QCOMPARE(columns[0].toMap().value("output").toString(), "Result ollama:a");
+        QCOMPARE(columns[1].toMap().value("output").toString(), "Result ollama:b");
+        QCOMPARE(tasks.size(), 3);
+
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("workbench", &bridge);
+        engine.load(QUrl("qrc:/qml/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(window);
+        QVERIFY(QMetaObject::invokeMethod(window, "removeHistory", Q_ARG(QVariant, id)));
+        QVERIFY(current(bridge).value("id") != id);
+        QVERIFY(comparisons(bridge).isEmpty());
+        QVERIFY(bridge.state().value("tasks").toList().isEmpty());
+        auto *undo = visualItem(window->contentItem(), "toast-undo", true);
+        QVERIFY(undo);
+        QVERIFY(QMetaObject::invokeMethod(undo, "clicked"));
+        QCOMPARE(current(bridge), parent);
+        QCOMPARE(comparisons(bridge), columns);
+        QCOMPARE(bridge.state().value("tasks").toList(), tasks);
+        QVERIFY(WorkbenchDomain::validate(bridge.state()));
+        QVERIFY(bridge.storageError().isEmpty());
+        WorkbenchBridge reopened(nullptr, path, false);
+        QVERIFY(!reopened.loadBlocked());
+        QCOMPARE(current(reopened), parent);
+        QCOMPARE(comparisons(reopened), columns);
+        QCOMPARE(reopened.state().value("tasks").toList(), tasks);
+    }
     void comparisonKeepsCallerOrderAndParentDraft() {
         using namespace WorkbenchDomain;
         const auto draft = command(create("c", "t"), "draft", {{"sessionID", "t"}, {"value", "Xin chào"}}, "id", "a");
@@ -5411,6 +5469,72 @@ private slots:
         QVERIFY(scales.value("small").toDouble() > 0);
         QVERIFY(scales.value("small").toDouble() < scales.value("medium").toDouble());
         QVERIFY(scales.value("medium").toDouble() < scales.value("large").toDouble());
+    }
+    void discoveryKeepsGuiTimerRunningDuringCredentialLookup() {
+        QTemporaryDir dir;
+        auto started = std::make_shared<QSemaphore>();
+        auto timerTick = std::make_shared<QSemaphore>();
+        WorkbenchBridge bridge(nullptr, dir.filePath("state.json"), false, [started, timerTick](const QString &provider) {
+            if (provider != "groq") return false;
+            started->release();
+            return timerTick->tryAcquire(1, 2000);
+        });
+        bridge.discoverProviders();
+        QTRY_VERIFY(started->available());
+        QTimer::singleShot(0, &bridge, [timerTick] { timerTick->release(); });
+        QTRY_VERIFY(!bridge.discovering());
+        QVERIFY2(bridge.speechReady("groq"), "The GUI timer must fire before the credential lookup times out");
+        QVERIFY(bridge.providerState("groq").value("keyed").toBool());
+    }
+    void discoveryDropsObsoleteCredentialResults_data() {
+        QTest::addColumn<bool>("shutDown");
+        QTest::newRow("refresh") << false;
+        QTest::newRow("shutdown") << true;
+    }
+    void discoveryDropsObsoleteCredentialResults() {
+        QFETCH(bool, shutDown);
+        QTemporaryDir dir;
+        auto firstScan = std::make_shared<QSemaphore>(1);
+        auto resume = std::make_shared<QSemaphore>();
+        WorkbenchBridge bridge(nullptr, dir.filePath("state.json"), false, [firstScan, resume](const QString &provider) {
+            if (provider != "groq") return provider == "jina" || provider == "claude";
+            if (firstScan->tryAcquire()) return true;
+            resume->tryAcquire(1, 5000);
+            return false;
+        });
+        bridge.discoverProviders();
+        // The old result is ready, but the GUI has not delivered its completion yet.
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        if (shutDown) bridge.shutdown();
+        bridge.discoverProviders();
+        QCoreApplication::processEvents();
+        QVERIFY(!bridge.providerState("groq").value("keyed").toBool());
+        resume->release();
+        QTRY_VERIFY(!bridge.discovering());
+        QCOMPARE(bridge.providersChecked(), !shutDown);
+        QCOMPARE(bridge.providerState("jina").value("keyed").toBool(), !shutDown);
+        QCOMPARE(bridge.providerState("claude").value("failure").toString(), shutDown ? QString() : QString("providerMissingKey"));
+        QVERIFY(!bridge.speechReady("groq"));
+    }
+    void failedCatalogChecksCredentialOffGuiThread_data() {
+        QTest::addColumn<bool>("keyed");
+        QTest::newRow("missing") << false;
+        QTest::newRow("present") << true;
+    }
+    void failedCatalogChecksCredentialOffGuiThread() {
+        QFETCH(bool, keyed);
+        QTemporaryDir dir;
+        auto workerLookup = std::make_shared<QSemaphore>();
+        auto *gui = QThread::currentThread();
+        WorkbenchBridge bridge(nullptr, dir.filePath("state.json"), false, [gui, workerLookup, keyed](const QString &provider) {
+            if (provider == "openai" && QThread::currentThread() != gui) workerLookup->release();
+            return keyed;
+        });
+        // The catalog itself finds no key in the QtTest store and fails without a network request.
+        bridge.refreshModels("openai");
+        QTRY_VERIFY(!bridge.loadingModels());
+        QVERIFY(workerLookup->tryAcquire());
+        QCOMPARE(bridge.modelError(), keyed ? QString("providerError") : QString("providerMissingKey"));
     }
     void discoveryRetainsStartedChatsAndAdoptsNewModelForBlankOnes() {
         QTemporaryDir dir;

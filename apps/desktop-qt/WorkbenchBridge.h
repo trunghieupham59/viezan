@@ -14,6 +14,7 @@
 #include "CredentialStore.h"
 #include "ImageGeneration.h"
 #include <QVariantMap>
+#include <QFuture>
 #include <QJSEngine>
 #include <QPointer>
 #include <QTimer>
@@ -74,7 +75,8 @@ class WorkbenchBridge final : public QObject {
     Q_PROPERTY(QVariantMap updatePrompt READ updatePrompt NOTIFY changed)
     Q_PROPERTY(bool autoCheckUpdates READ autoCheckUpdates WRITE setAutoCheckUpdates NOTIFY changed)
 public:
-    explicit WorkbenchBridge(QObject *parent = nullptr, const QString &storageFile = {}, bool automaticProvider = true);
+    explicit WorkbenchBridge(QObject *parent = nullptr, const QString &storageFile = {}, bool automaticProvider = true,
+                             std::function<bool(const QString &)> hasCredential = CredentialStore::has);
     QVariantMap state() const { return m_state; }
     quint64 historyRevision() const { return m_historyRevision; }
     quint64 catalogRevision() const { return m_catalogRevision; }
@@ -169,10 +171,10 @@ public:
     /// A "not found" dictionary reply's suggestions, or undefined for any other output.
     Q_INVOKABLE QVariant dictionaryEntry(const QString &output) const;
     Q_INVOKABLE QVariant dictionarySuggestions(const QString &output) const;
-    /// Delete a session that is not running (Swift removeSession); returns {session, index} for Undo,
+    /// Delete a session that is not running; returns {session, index, comparisons, tasks} for Undo,
     /// or an empty map when refused. restoreSession puts it back where it was.
     Q_INVOKABLE QVariantMap removeSession(const QString &sessionID);
-    Q_INVOKABLE void restoreSession(const QVariantMap &session, int index);
+    Q_INVOKABLE void restoreSession(const QVariantMap &session, int index, const QVariantList &comparisons = {}, const QVariantList &tasks = {});
     /// Model picker (Swift ModelLineup): purposes for the session's provider ({fast, balanced, careful} or
     /// empty), picking one (Careful also turns on careful reasoning in Chat), recent picks, short names
     /// and the panel's sections for a query.
@@ -265,9 +267,12 @@ private:
     QString m_modelError;
     bool m_loadingModels = false;
     ProviderDiscovery::Snapshot m_providers;
+    const std::function<bool(const QString &)> m_hasCredential;
+    QFuture<QSet<QString>> m_credentialScan;
     QSet<QString> m_credentials; // every provider with a saved key, refreshed by discovery
     bool m_discovering = false, m_runtimeAvailable = false;
     quint64 m_discoveryEpoch = 0;
+    void discoverModels(quint64 epoch);
     void publishProviders(const ProviderDiscovery::Snapshot &snapshot);
     void adoptAvailableModels();
     QStringList recentModels() const;

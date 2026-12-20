@@ -1,10 +1,13 @@
 # GitHub workflows after native cutover
 
 - `ci.yml`: Swift package tests and macOS bundle build; Qt configure/build/test on
-  Windows and Linux. These jobs run only when GitHub triggers the workflow.
+  Windows and Linux. The release workflow reuses the Qt test matrix.
 - `docs.yml`: source/manifest/README consistency, generated resources and shared domain tests.
 - `release.yml`: packages every platform on GitHub-hosted runners when a push to
   `develop` changes the version in `package.json`, or on manual dispatch.
+  Before creating or updating a release, the `release` job waits for packaging,
+  macOS installation checks, the Windows upgrade check and CTest on both
+  Windows and Linux. The Qt tests run on the same commit as packaging.
   For an unpublished version, `develop` publishes a new release or updates and
   publishes the existing draft, creating the `vX.Y.Z` tag. Other refs create
   or update a draft.
@@ -35,7 +38,7 @@ Configure these GitHub Actions repository secrets for notarized macOS distributi
 | `APPLE_ID` | Apple Account with access to notarization for the certificate's team. |
 | `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for that account. |
 
-Set the manual dispatch input `preview_only` to build both Mac architectures, run the installation tests, and download the DMGs from the workflow artifacts. This mode skips release publication.
+Set the manual dispatch input `preview_only` to build both Mac architectures, run the installation tests, and download the DMGs from the workflow artifacts. This mode skips the Qt tests and release publication.
 
 Preview requires both `MACOS_PREVIEW_DEVELOPMENT_P12` and
 `MACOS_PREVIEW_DEVELOPMENT_PASSWORD` on CI, or the signing identity in the local

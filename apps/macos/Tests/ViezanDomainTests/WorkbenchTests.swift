@@ -1352,6 +1352,23 @@ func applicationHelperTrashesAndRestoresOnlyTheFixtureLink() throws {
     }
 }
 
+@Test @MainActor func undoingADeleteOfThePreviousTurnDismissesTheResetNotice() throws {
+    let store = WorkbenchStore(persistence: MemoryPersistence(), automaticProvider: false)
+    var now: Double = 1_000_000
+    store.clock = { now }
+    store.navigate(.translate)
+    let finished = store.session.id
+    store.setDraft(finished, "Good evening")
+    let task = try #require(store.submit(finished))
+    store.receive(taskID: task.id, attemptID: task.attemptID, chunk: "Chào buổi tối", terminal: .succeeded)
+    store.navigate(.chat); now += WorkbenchStore.resetAfter[.translate]!; store.navigate(.translate)
+    #expect(store.resetNotice != nil)
+    let removed = try store.removeSession(finished)
+    store.restoreSession(removed.session, at: removed.index, comparisons: removed.comparisons, tasks: removed.tasks)
+    #expect(store.session.id == finished)
+    #expect(store.resetNotice == nil)
+}
+
 @Test func shortcutKeyNamesRoundTripThroughTheRegistryFormat() {
     #expect(DesktopIntegration.keyName(code: 17) == "T")
     #expect(DesktopIntegration.keyName(code: 49) == "Space")

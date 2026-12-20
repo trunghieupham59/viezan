@@ -102,6 +102,13 @@ jobs:
           fi
           echo "mode=distribution" >> "$GITHUB_OUTPUT"
 
+  qt-tests:
+    needs: version
+    if: needs.version.outputs.build == 'true' && inputs.preview_only != true
+    uses: ./.github/workflows/ci.yml
+    with:
+      qt_only: true
+
   package:
     needs: version
     if: needs.version.outputs.build == 'true'
@@ -361,7 +368,7 @@ jobs:
           "authenticode=$signature" >> $env:GITHUB_OUTPUT
 
   release:
-    needs: [version, package, macos-install, windows-upgrade]
+    needs: [version, package, macos-install, windows-upgrade, qt-tests]
     if: inputs.preview_only != true
     runs-on: ubuntu-latest
     env:

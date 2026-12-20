@@ -77,8 +77,9 @@ qsizetype WorkbenchBridge::graphemeCount(const QString &text, bool trimmed) cons
     return WorkbenchDomain::graphemeCount(trimmed ? text.trimmed() : text);
 }
 
-WorkbenchBridge::WorkbenchBridge(QObject *parent, const QString &storageFile, bool automaticProvider)
-    : QObject(parent), m_dictionaryContextValidator(new DictionaryContextValidator(this)), m_automaticProvider(automaticProvider) {
+WorkbenchBridge::WorkbenchBridge(QObject *parent, const QString &storageFile, bool automaticProvider,
+                                 std::function<bool(const QString &)> hasCredential)
+    : QObject(parent), m_hasCredential(std::move(hasCredential)), m_dictionaryContextValidator(new DictionaryContextValidator(this)), m_automaticProvider(automaticProvider) {
     connect(&m_interpretation, &Interpretation::storageReloaded, this, [this] {
         if (m_storageError == "interpretStorageError") { m_storageError.clear(); emit changed(); }
     });
@@ -134,9 +135,20 @@ WorkbenchBridge::WorkbenchBridge(QObject *parent, const QString &storageFile, bo
     });
     connect(&m_provider, &LocalProvider::received, this, [this](const QVariantMap &event) { command("receive", event); });
     connect(&m_provider, &LocalProvider::modelsReady, this, [this](const QStringList &models, bool success, const QVariantMap &ollamaSizes) {
+        if (m_shuttingDown) return;
+        if (!success && !ProviderDiscovery::localProviders.contains(m_catalogProvider)) {
+            auto *watcher = new QFutureWatcher<bool>(this);
+            connect(watcher, &QFutureWatcher<bool>::finished, this, [this, watcher] {
+                watcher->deleteLater();
+                if (m_shuttingDown) return;
+                m_modelError = watcher->result() ? QString("providerError") : QString("providerMissingKey");
+                m_loadingModels = false; emit changed();
+            });
+            watcher->setFuture(QtConcurrent::run(m_hasCredential, m_catalogProvider));
+            return;
+        }
         m_loadingModels = false;
-        // Say why a listing failed: a local runtime that does not answer, or a missing key.
-        m_modelError = success ? QString() : ProviderDiscovery::localProviders.contains(m_catalogProvider) ? QString("providerOffline") : CredentialStore::has(m_catalogProvider) ? QString("providerError") : QString("providerMissingKey");
+        m_modelError = success ? QString() : QString("providerOffline");
         if (success) {
             if (m_catalogProvider == "ollama") {
                 m_providers.ollamaSizes = ollamaSizes;
@@ -364,10 +376,30 @@ QString WorkbenchBridge::preferredModel() const { return m_providers.preferredMo
 // Probes every provider concurrently. Loopback results publish first; cloud listings
 // may wait on the network (or an OS credential prompt) and update the snapshot later.
 void WorkbenchBridge::discoverProviders() {
-    const auto epoch = ++m_discoveryEpoch; m_discovering = true; emit changed();
+    if (m_shuttingDown) return;
+    const auto epoch = ++m_discoveryEpoch;
+    m_discovering = true;
+    m_credentialScan.cancel();
+    auto *watcher = new QFutureWatcher<QSet<QString>>(this);
+    connect(watcher, &QFutureWatcher<QSet<QString>>::finished, this, [this, watcher, epoch] {
+        watcher->deleteLater();
+        if (epoch != m_discoveryEpoch) return;
+        m_credentials = watcher->result();
+        discoverModels(epoch);
+    });
+    m_credentialScan = QtConcurrent::run([hasCredential = m_hasCredential](QPromise<QSet<QString>> &scan) {
+        QSet<QString> keyed;
+        for (const auto &provider : {"openai", "claude", "gemini", "groq", "tavily", "brave", "jina", "elevenlabs"}) {
+            if (scan.isCanceled()) return;
+            if (hasCredential(provider)) keyed.insert(provider);
+        }
+        scan.addResult(keyed);
+    });
+    watcher->setFuture(m_credentialScan);
+    emit changed();
+}
+void WorkbenchBridge::discoverModels(quint64 epoch) {
     auto next = std::make_shared<ProviderDiscovery::Snapshot>();
-    m_credentials.clear();
-    for (const auto &provider : {"openai", "claude", "gemini", "groq", "tavily", "brave", "jina", "elevenlabs"}) if (CredentialStore::has(provider)) m_credentials.insert(provider);
     for (const auto &provider : ProviderDiscovery::cloudProviders) if (m_credentials.contains(provider)) next->keyed.insert(provider);
     for (const auto &provider : {"openai", "gemini", "groq"}) if (m_credentials.contains(provider)) next->speechKeyed.insert(provider);
     auto probe = [this, epoch, next](const QStringList &providers, std::function<void()> done) {
@@ -391,6 +423,7 @@ void WorkbenchBridge::discoverProviders() {
     probe(ProviderDiscovery::localProviders, [this, epoch, next, probe, cloud] {
         if (epoch != m_discoveryEpoch) return;
         next->checked = true; publishProviders(*next);
+        if (epoch != m_discoveryEpoch) return;
         probe(cloud, [this, epoch] { if (epoch == m_discoveryEpoch) { m_discovering = false; emit changed(); } });
     });
 }
@@ -416,7 +449,7 @@ void WorkbenchBridge::adoptAvailableModels() {
     if (!ids.isEmpty()) command("adoptModel", {{"value", preferred}, {"sessionIDs", ids}});
 }
 void WorkbenchBridge::refreshModels(const QString &requestedProvider) {
-    if (m_loadingModels) return;
+    if (m_shuttingDown || m_loadingModels) return;
     m_loadingModels = true; m_modelError.clear(); emit changed(); QString provider = "ollama";
     const auto id = m_state.value("active").toMap().value(m_state.value("feature").toString()).toString();
     for (const auto &value : m_state.value("sessions").toList()) if (value.toMap().value("id") == id) { provider = value.toMap().value("model").toString().section(':', 0, 0); break; }
@@ -460,6 +493,7 @@ void WorkbenchBridge::synchronizeWorkers() {
 void WorkbenchBridge::shutdown() {
     if (m_shuttingDown) return;
     m_shuttingDown = true;
+    ++m_discoveryEpoch; m_discovering = false; m_loadingModels = false; m_credentialScan.cancel();
     cancelCapture(); m_localPerformance.finishBeforeShutdown(); m_updateTimer.stop(); m_updates.cancel(); m_localRuntime.stop(); m_interpretation.cancel(); m_thermalMonitor.stop(); m_desktopIntegration.shutdown();
     cancelOCR(); m_modelManager.cancel();
     m_audio.cancel();
@@ -487,9 +521,23 @@ QVariantMap WorkbenchBridge::removeSession(const QString &sessionID) {
     if (m_audio.owner() == sessionID) m_audio.cancel();
     command("removeSession", {{"sessionID", sessionID}});
     if (m_state == before || !m_storageError.isEmpty()) return {};
-    return {{"session", sessions[index]}, {"index", int(index)}};
+    QVariantList comparisons, tasks;
+    QSet<QString> removedIDs{sessionID};
+    for (const auto &value : sessions) {
+        const auto child = value.toMap();
+        if (child.value("comparisonParent") == sessionID) {
+            comparisons.append(value);
+            removedIDs.insert(child.value("id").toString());
+        }
+    }
+    for (const auto &value : before.value("tasks").toList()) {
+        if (removedIDs.contains(value.toMap().value("request").toMap().value("sessionID").toString())) tasks.append(value);
+    }
+    return {{"session", sessions[index]}, {"index", int(index)}, {"comparisons", comparisons}, {"tasks", tasks}};
 }
-void WorkbenchBridge::restoreSession(const QVariantMap &session, int index) { command("restoreSession", {{"session", session}, {"index", index}}); }
+void WorkbenchBridge::restoreSession(const QVariantMap &session, int index, const QVariantList &comparisons, const QVariantList &tasks) {
+    command("restoreSession", {{"session", session}, {"index", index}, {"comparisons", comparisons}, {"tasks", tasks}});
+}
 QVariantMap WorkbenchBridge::modelTiers(const QString &sessionID) const {
     for (const auto &value : m_state.value("sessions").toList()) {
         const auto session = value.toMap(); if (session.value("id") != sessionID) continue;

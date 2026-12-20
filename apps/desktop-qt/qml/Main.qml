@@ -257,7 +257,10 @@ ApplicationWindow {
         if (!record) return
         if (record.archived) { deleteHistory.ownerID = id; deleteHistory.open(); return }
         const removed = workbench.removeSession(id)
-        if (removed.session) notify(t("sessionDeleted"), function() { workbench.restoreSession(removed.session, removed.index); if (workspace.sessions.some(item => item.id === id) && !workbench.storageError) notify(t("sessionRestored")) })
+        if (removed.session) notify(t("sessionDeleted"), function() {
+            workbench.restoreSession(removed.session, removed.index, removed.comparisons, removed.tasks)
+            if (workspace.sessions.some(item => item.id === id) && !workbench.storageError) notify(t("sessionRestored"))
+        })
     }
     function archiveHistory(id, archived) {
         command("archive", {sessionID: id, value: archived})

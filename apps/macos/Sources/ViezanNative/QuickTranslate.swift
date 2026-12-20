@@ -109,7 +109,9 @@ import ViezanDomain
         show(.translating(language))
         guard let task = store.submit(id) else { show(.failed(text.count > WorkbenchStore.translateLimit ? "sourceTooLong" : "providerError", nil)); return }
         while !Task.isCancelled, store.workspace.tasks.first(where: { $0.id == task.id })?.status == .running { try? await Task.sleep(for: .milliseconds(100)) }
-        guard !Task.isCancelled, let finished = store.workspace.tasks.first(where: { $0.id == task.id }) else { return }
+        // Dismissed or restarted: the request stops with the card.
+        if Task.isCancelled { store.cancel(task.id); return }
+        guard let finished = store.workspace.tasks.first(where: { $0.id == task.id }) else { return }
         let output = store.session(id)?.output.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard finished.status == .succeeded, !output.isEmpty else { show(.failed(finished.errorCode ?? "providerError", finished.errorDetail)); return }
         if model.source != nil { show(.result(output, paste: false)); return }

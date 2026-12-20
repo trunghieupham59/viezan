@@ -558,12 +558,25 @@ QVariantMap command(const Map &original, const QString &name, const Map &p, cons
         state["sessions"] = sessions; state["tasks"] = tasks; state["active"] = active; return validate(state) ? state : original;
     }
     if (name == "restoreSession") {
-        auto sessions = state.value("sessions").toList(); auto active = state.value("active").toMap();
+        auto sessions = state.value("sessions").toList(), tasks = state.value("tasks").toList(); auto active = state.value("active").toMap();
         const auto item = p.value("session").toMap(); const auto restoredID = item.value("id").toString();
         if (restoredID.isEmpty() || find(sessions, restoredID) >= 0) return original;
         sessions.insert(qBound(qsizetype(0), qsizetype(p.value("index").toLongLong()), sessions.size()), item);
+        const auto appendMissing = [](List &items, const List &removed) {
+            if (removed.isEmpty()) return;
+            QSet<QString> known;
+            for (const auto &value : items) known.insert(value.toMap().value("id").toString());
+            for (const auto &value : removed) {
+                const auto id = value.toMap().value("id").toString();
+                if (known.contains(id)) continue;
+                items.append(value);
+                known.insert(id);
+            }
+        };
+        appendMissing(sessions, p.value("comparisons").toList());
+        appendMissing(tasks, p.value("tasks").toList());
         if (!item.value("archived").toBool()) active[item.value("feature").toString()] = restoredID;
-        state["sessions"] = sessions; state["active"] = active; return validate(state) ? state : original;
+        state["sessions"] = sessions; state["tasks"] = tasks; state["active"] = active; return validate(state) ? state : original;
     }
     // Model comparison layout (Swift compareBySentence): sentence rows instead of whole columns.
     if (name == "compareBySentence") {

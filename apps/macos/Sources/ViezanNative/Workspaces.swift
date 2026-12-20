@@ -1251,8 +1251,11 @@ struct FloatingLayers<Panel: View>: ViewModifier {
     @Binding var open: String?
     var trailing: (String) -> Bool
     var panel: (String, CGFloat, CGFloat) -> Panel
+    @Environment(\.shellLayer) private var shellLayer
     func body(content: Content) -> some View {
         content
+            // One floating surface at a time: a shell overlay closes the workspace's layer.
+            .onChange(of: shellLayer) { _, overlay in if overlay != nil { open = nil } }
             .overlayPreferenceValue(LayerAnchorKey.self) { anchors in
                 GeometryReader { proxy in
                     if let id = open, let anchor = anchors[id] {

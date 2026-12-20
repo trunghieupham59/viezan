@@ -58,7 +58,7 @@ public struct NativeRelease: Sendable {
     public init() {}
     public func cancel() { generation = UUID(); worker?.cancel(); worker = nil; busy = false; progress = 0 }
     public func check() {
-        guard !busy, !installing else { return }; busy = true; status = ""; downloaded = nil; release = nil; let epoch = UUID(); generation = epoch
+        guard !busy, !installing else { return }; busy = true; status = ""; downloaded = nil; Self.removeDownloads(); release = nil; let epoch = UUID(); generation = epoch
         let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
         worker = Task {
             do {
@@ -69,7 +69,7 @@ public struct NativeRelease: Sendable {
         }
     }
     public func download() {
-        guard !busy, let release else { return }; busy = true; downloaded = nil; progress = 0; status = ""; downloadStarted = Date().timeIntervalSince1970; let epoch = UUID(); generation = epoch
+        guard !busy, let release else { return }; busy = true; downloaded = nil; Self.removeDownloads(); progress = 0; status = ""; downloadStarted = Date().timeIntervalSince1970; let epoch = UUID(); generation = epoch
         worker = Task {
             do {
                 let url = try await Self.downloadRelease(release) { [weak self] value in await MainActor.run { if self?.generation == epoch { self?.progress = value } } }
@@ -78,6 +78,9 @@ public struct NativeRelease: Sendable {
             if generation == epoch { busy = false; worker = nil }
         }
     }
+    /// Packages from earlier checks, including the one a finished install came from.
+    nonisolated static var downloads: URL { FilePersistence.previewURL().deletingLastPathComponent().appendingPathComponent("updates") }
+    nonisolated static func removeDownloads(in directory: URL = downloads) { try? FileManager.default.removeItem(at: directory) }
     public func openInstaller() { if let downloaded { NSWorkspace.shared.open(downloaded) } }
     /// Replaces the running app with the downloaded one and arranges for it to open once this process exits.
     /// Returns true when the caller should quit now; on failure the package stays available to open by hand.
@@ -166,7 +169,7 @@ public struct NativeRelease: Sendable {
         guard let manifest = try JSONSerialization.jsonObject(with: data) as? [String: Any], manifest["version"] as? String == release.version,
               let item = (manifest["artifacts"] as? [[String: Any]])?.first(where: { $0["name"] as? String == release.name }), let size = item["size"] as? Int64, size > 0, size <= 2_147_483_648,
               let hash = item["sha256"] as? String, hash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw CloudFailure.invalidResponse }
-        let directory = FilePersistence.previewURL().deletingLastPathComponent().appendingPathComponent("updates").appendingPathComponent(UUID().uuidString)
+        let directory = downloads.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let destination = directory.appendingPathComponent(release.name); var completed = false
         defer { if !completed { try? FileManager.default.removeItem(at: directory) } }

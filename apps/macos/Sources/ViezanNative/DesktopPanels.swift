@@ -36,7 +36,8 @@ import ViezanDomain
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.minSize = NSSize(width: metric("sidebar") + metric("editor"), height: metric("editor") * 3)
         window.title = store.text(action)
-        if chatID == nil || store.session(chatID!)?.archived == true { chatID = store.createDetachedSession(feature: .chat) }
+        // A session deleted or archived since the panel last opened is replaced.
+        if chatID.flatMap(store.session).map({ $0.archived == true }) ?? true { chatID = store.createDetachedSession(feature: .chat) }
         let id = chatID!
         window.contentView = NSHostingView(rootView: QuickSessionPanel(store: store, sessionID: id, openMain: { [weak self] in self?.openMain(id); window.orderOut(nil) }))
         if panel == nil { window.center() }; panel = window
