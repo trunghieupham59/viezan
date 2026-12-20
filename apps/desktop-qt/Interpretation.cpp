@@ -1,4 +1,5 @@
 #include "Interpretation.h"
+#include "HistoryStorage.h"
 #include <algorithm>
 #include <cmath>
 #include "WorkbenchDomain.h"
@@ -21,7 +22,7 @@
 #include <cstring>
 
 static QString newID() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
-Interpretation::Interpretation(QObject *parent) : QObject(parent) {
+Interpretation::Interpretation(QObject *parent, const QString &workspaceFile) : QObject(parent), m_workspaceFile(workspaceFile) {
     connect(&m_audioCapture, &AudioCapture::pcm, this, [this](const QByteArray &bytes) { if (m_listening) consume(bytes); });
     connect(&m_audioCapture, &AudioCapture::failed, this, [this] { fail("systemAudioError"); stop(); });
     connect(&m_audioCapture, &AudioCapture::devicesChanged, this, &Interpretation::changed);
@@ -247,6 +248,10 @@ bool Interpretation::importArchive(const QVariantList &values, const ArchiveComm
 }
 
 void Interpretation::load() {
+    // The bridge finishes an interrupted clear before either snapshot is published.
+    if (!m_workspaceFile.isEmpty() && HistoryStorage::clearMarker(m_workspaceFile) != HistoryStorage::ClearMarker::None) {
+        m_blocked = true; m_error = "interpretStorageError"; return;
+    }
     m_blocked = false; QVariantList loaded;
     QFile file(m_file);
     if (file.exists()) {

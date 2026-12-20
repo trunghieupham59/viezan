@@ -16,6 +16,8 @@ Entries describe their version's source and do not certify that an installer has
   comparison columns and run history.
 - On Linux, the window stays responsive while Viezan waits for the keyring to
   unlock.
+- On Windows and Linux, **Clear all history** finishes on the next launch if
+  Viezan stops partway, so chats and interpretation transcripts stay in step.
 - On macOS, opening earlier Translate or Dictionary work from History, Home or
   Activity after a long break shows that work instead of a fresh turn.
 - macOS no longer quits when you reopen previous work that was deleted or
@@ -31,6 +33,8 @@ Entries describe their version's source and do not certify that an installer has
   an update that is ready to install.
 - On macOS, opening History, Activity, the command palette or the model list
   closes an open language, options or comparison panel.
+- macOS Quick Translate leaves the clipboard untouched when the front app
+  copies nothing.
 
 ## [2.6.2]
 

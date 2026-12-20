@@ -79,7 +79,8 @@ qsizetype WorkbenchBridge::graphemeCount(const QString &text, bool trimmed) cons
 
 WorkbenchBridge::WorkbenchBridge(QObject *parent, const QString &storageFile, bool automaticProvider,
                                  std::function<bool(const QString &)> hasCredential)
-    : QObject(parent), m_hasCredential(std::move(hasCredential)), m_dictionaryContextValidator(new DictionaryContextValidator(this)), m_automaticProvider(automaticProvider) {
+    : QObject(parent), m_file(storageFile.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/workbench.json" : storageFile),
+      m_interpretation(nullptr, m_file), m_hasCredential(std::move(hasCredential)), m_dictionaryContextValidator(new DictionaryContextValidator(this)), m_automaticProvider(automaticProvider) {
     connect(&m_interpretation, &Interpretation::storageReloaded, this, [this] {
         if (m_storageError == "interpretStorageError") { m_storageError.clear(); emit changed(); }
     });
@@ -181,12 +182,13 @@ WorkbenchBridge::WorkbenchBridge(QObject *parent, const QString &storageFile, bo
     QFile resources(":/qml/native.json");
     if (!resources.open(QIODevice::ReadOnly)) qFatal("Native resources missing");
     m_resources = QJsonDocument::fromJson(resources.readAll()).toVariant().toMap();
-    m_file = storageFile.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/workbench.json" : storageFile;
     m_state = WorkbenchDomain::create(freshID(), freshID());
     reload();
 }
 void WorkbenchBridge::reload() {
     if (m_shuttingDown || !m_networkWorkers.isEmpty()) return;
+    const auto marker = HistoryStorage::clearMarker(m_file);
+    auto state = m_state;
     QFile file(m_file);
     if (file.exists()) {
         if (QFileInfo(file).isSymLink() || !QFileInfo(file).isFile() || file.size() <= 0 || file.size() > 134217728 || !file.open(QIODevice::ReadOnly)) { m_loadBlocked = true; m_storageError = "storageLoadError"; emit changed(); return; }
@@ -195,7 +197,21 @@ void WorkbenchBridge::reload() {
         file.close();
         const auto recovered = WorkbenchDomain::recover(parsed.toVariant().toMap());
         if (error.error != QJsonParseError::NoError || recovered.isEmpty()) { m_loadBlocked = true; m_storageError = "storageLoadError"; emit changed(); return; }
-        m_state = recovered;
+        state = recovered;
+    }
+    if (marker != HistoryStorage::ClearMarker::None) {
+        const auto cleared = WorkbenchDomain::command(state, "clearHistory", {}, freshID(), freshID());
+        const QFileInfo destination(m_interpretation.storageFile());
+        QSaveFile transcripts(destination.filePath());
+        if (marker == HistoryStorage::ClearMarker::Unreadable || destination.isSymLink() || (destination.exists() && !destination.isFile()) ||
+            !transcripts.open(QIODevice::WriteOnly) || transcripts.write("[]") != 2 || !transcripts.commit() ||
+            !writeWorkspace(cleared).isEmpty() || !HistoryStorage::finishClear(m_file)) {
+            m_loadBlocked = true; m_storageError = "storageLoadError"; emit changed(); return;
+        }
+        QFile::setPermissions(destination.filePath(), QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        m_interpretation.reload();
+    } else {
+        m_state = state;
     }
     m_loadBlocked = false; m_storageError.clear(); applyAppearance(m_state); applyVoice(); emit changed();
     invalidateHistory();
@@ -245,7 +261,7 @@ void WorkbenchBridge::applyVoice() {
     const auto rate = voice.value("rate", 1.0).toDouble();
     m_audio.configureVoice(provider, id, rate); m_interpretation.configureVoice(provider, id, rate);
 }
-QString WorkbenchBridge::writeWorkspace(const QVariantMap &state, QSaveFile *transcripts) {
+QString WorkbenchBridge::writeWorkspace(const QVariantMap &state, QSaveFile *transcripts, bool clearHistory) {
     const QFileInfo destination(m_file);
     if (!WorkbenchDomain::validate(state) || destination.isSymLink() || (destination.exists() && !destination.isFile())) return QStringLiteral("storageError");
     const QString directory = destination.absolutePath();
@@ -256,8 +272,11 @@ QString WorkbenchBridge::writeWorkspace(const QVariantMap &state, QSaveFile *tra
     if (data.size() > 134217728 || !file.open(QIODevice::WriteOnly) || file.write(data) != data.size()) return QStringLiteral("storageError");
 
     if (transcripts) {
-        const auto error = HistoryStorage::commit(file, *transcripts);
-        if (error == "storageLoadError") { m_loadBlocked = true; m_storageError = error; }
+        const auto error = HistoryStorage::commit(file, *transcripts, clearHistory);
+        if (error == "storageLoadError") {
+            m_loadBlocked = true; m_storageError = error;
+            if (clearHistory) m_interpretation.reload();
+        }
         if (!error.isEmpty()) return error;
     } else if (!file.commit()) {
         return QStringLiteral("storageError");
@@ -307,7 +326,7 @@ void WorkbenchBridge::command(const QString &name, const QVariantMap &payload) {
         if (name == "clearHistory") {
             QString error = "interpretStorageError";
             const bool cleared = m_interpretation.clearAll([&](QSaveFile &transcripts) {
-                error = writeWorkspace(state, &transcripts);
+                error = writeWorkspace(state, &transcripts, true);
                 return error.isEmpty();
             });
             if (!cleared) { m_storageError = error; emit changed(); return; }

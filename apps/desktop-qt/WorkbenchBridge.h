@@ -235,7 +235,7 @@ private:
     void loadAttachment(const QString &sessionID, std::function<QVariantMap()> load);
     int attachmentSlots(const QString &sessionID) const;
     QHash<QString, int> m_pendingAttachments;
-    QString writeWorkspace(const QVariantMap &state, QSaveFile *transcripts = nullptr);
+    QString writeWorkspace(const QVariantMap &state, QSaveFile *transcripts = nullptr, bool clearHistory = false);
     quint64 m_autoTranslationEpoch = 0;
     void scheduleTranslation(const QString &sessionID);
     QString m_captureOwner, m_capturePortal;
@@ -246,6 +246,7 @@ private:
     NativeUpdates m_updates;
     LocalPerformance m_localPerformance;
     LocalRuntime m_localRuntime;
+    const QString m_file;
     Interpretation m_interpretation;
     ThermalMonitor m_thermalMonitor;
     DesktopIntegration m_desktopIntegration;
@@ -290,7 +291,7 @@ private:
     QVariantMap m_resetNotice, m_updatePrompt;
     QTimer m_updateTimer;
     bool m_backgroundCheck = false;
-    QString m_file, m_storageError;
+    QString m_storageError;
     bool m_loadBlocked = false;
     QValidator *const m_dictionaryContextValidator;
     bool m_automaticProvider;
