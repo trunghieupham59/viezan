@@ -1,0 +1,61 @@
+{
+  "name": "rust-core-migration",
+  "version": "1.0.0",
+  "type": "workflow",
+  "description": "Move domain logic into the shared Rust core one backlog story at a time",
+  "classification": {
+    "lifecycle": "migration",
+    "domain": [
+      "rust",
+      "native",
+      "data"
+    ],
+    "use_for": "Rust core work scoped to one backlog story"
+  },
+  "rules": [
+    "../../rule/rust-core/rules.json",
+    "../../rule/viezan-product-engineering/rules.json"
+  ],
+  "skills": [
+    "../../skill/viezan-rust-core/viezan-rust-core.json"
+  ],
+  "related_workflows": [
+    "../sync-docs/sync-docs.json"
+  ],
+  "steps": [
+    {
+      "id": "select",
+      "action": "Pick one story from docs/plans/rust-core-backlog.md whose dependencies are done. Read its file areas, acceptance criteria and checks."
+    },
+    {
+      "id": "inventory",
+      "action": "Read the Swift and C++ sources and tests for the module, the dirty state of the checkout and the previous story reports."
+    },
+    {
+      "id": "fixture",
+      "action": "Extend the parity fixture in contracts/native-workbench and make the existing implementations pass it. Stop on divergence."
+    },
+    {
+      "id": "core",
+      "action": "Implement in crates/viezan-core against the fixture."
+    },
+    {
+      "id": "bridge",
+      "action": "Expose through the FFI crate under docs/plans/rust-core-ffi.md and switch the existing Swift or C++ body to the core."
+    },
+    {
+      "id": "remove",
+      "action": "Delete the replaced implementation after every affected platform passes."
+    },
+    {
+      "id": "verify",
+      "action": "Run cargo, Swift and Qt checks for the story and record each platform separately, including checks not run."
+    },
+    {
+      "id": "report",
+      "action": "Write the story report and update the backlog status. Record an ADR first if the story changed architecture."
+    }
+  ],
+  "save_path": "docs/migration/rust-core/",
+  "filename_pattern": "RC-{NN}.md"
+}

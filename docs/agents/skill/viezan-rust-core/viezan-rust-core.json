@@ -1,0 +1,21 @@
+{
+  "name": "viezan-rust-core",
+  "version": "1.0.0",
+  "type": "skill",
+  "description": "Move one Viezan domain module into the shared Rust core with fixture parity, a typed FFI boundary and removal of the duplicated Swift and C++ code.",
+  "classification": {
+    "lifecycle": "migration",
+    "domain": [
+      "rust",
+      "native",
+      "data"
+    ],
+    "use_for": "Implementing or reviewing a story from the Rust core backlog"
+  },
+  "references": {
+    "instructions": "./SKILL.md",
+    "plan": "../../../plans/rust-core.md",
+    "backlog": "../../../plans/rust-core-backlog.md",
+    "ffi_contract": "../../../plans/rust-core-ffi.md"
+  }
+}

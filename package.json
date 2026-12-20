@@ -22,6 +22,7 @@
     "package:native": "python3 scripts/native/package.py",
     "check:agent": "node scripts/validate-viezanagent.mjs",
     "check:docs": "node scripts/native/documentation.mjs",
+    "check:rust-env": "node scripts/native/check-rust-env.mjs",
     "docs:sync": "node scripts/native/documentation.mjs",
     "migrate:legacy": "node scripts/native/convert-legacy.mjs",
     "check:resources": "node scripts/native/generate-resources.mjs --check"

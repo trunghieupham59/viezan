@@ -75,6 +75,23 @@ prefix_rule(
 )
 
 prefix_rule(
+    pattern = ["cargo", ["install", "add", "remove", "update", "publish"]],
+    decision = "prompt",
+    justification = "Crate installs, dependency changes and publishing need Product Owner approval.",
+    match = [
+        "cargo install cargo-deny",
+        "cargo add serde",
+        "cargo remove serde",
+        "cargo update",
+        "cargo publish",
+    ],
+    not_match = [
+        "cargo build --offline",
+        "cargo test",
+    ],
+)
+
+prefix_rule(
     pattern = ["npm", "run", ["dist:mac", "dist:win", "release:mac", "release:win"]],
     decision = "prompt",
     justification = "Distribution and release commands create or publish release artifacts.",

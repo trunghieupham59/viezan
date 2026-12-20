@@ -19,6 +19,7 @@ Tat ca agent phai tuan theo [`CAPABILITY_CONTRACT.md`](./CAPABILITY_CONTRACT.md)
 | `Hay cap nhat docs` | [`docs`](./docs/) | Extract code truth, sync ARCHITECTURE/PROMPTS/product-intro/docs/README, bao cao drift |
 | `Hay audit he thong` | [`audit`](./audit/) | Security/privacy, i18n, extension UX, live-perf, local-first gates |
 | `Hay kiem tra release` | [`release`](./release/) | Product smoke, build/test/package, signing/notarization, release notes |
+| `Tiep tuc Rust core` | [`rust-core`](./rust-core/) | Kiem tra moi truong Rust, chon story ke tiep trong backlog, fixture, core, cau noi FFI, bao cao `RC-NN` |
 
 ## Agent Contract
 
